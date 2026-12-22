@@ -1,0 +1,6 @@
+{
+  "name": "Luv-Hearts",
+  "description": "A self-contained social discovery, dating, and virtual pets gaming web application built for static hosting with local browser persistence.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

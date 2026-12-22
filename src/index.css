@@ -1,0 +1,124 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Outfit", system-ui, -apple-system, sans-serif;
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --color-brand-rose: #e11d48;
+  --color-brand-blue: #2563eb;
+  --color-canvas: #f4f4f6;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #f4f4f6;
+    color: #0f172a;
+    scroll-behavior: smooth;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Hide scrollbars cleanly for horizontal nav pills on compact mobile screens */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes cardPopIn {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes matchCelebrate {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px) scale(0.96);
+  }
+  65% {
+    opacity: 1;
+    transform: translateY(2px) scale(1.015);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes swipeLeftOut {
+  from {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-110px) rotate(-8deg);
+  }
+}
+
+@keyframes swipeRightOut {
+  from {
+    opacity: 1;
+    transform: translateX(0) rotate(0deg);
+  }
+  to {
+    opacity: 0;
+    transform: translateX(110px) rotate(8deg);
+  }
+}
+
+@keyframes swipeUpOut {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-60px) scale(0.95);
+  }
+}
+
+.animate-card-in {
+  animation: cardPopIn 220ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-match-banner {
+  animation: matchCelebrate 340ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.animate-swipe-left {
+  animation: swipeLeftOut 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.animate-swipe-right {
+  animation: swipeRightOut 220ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.animate-swipe-up {
+  animation: swipeUpOut 200ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-card-in,
+  .animate-match-banner,
+  .animate-swipe-left,
+  .animate-swipe-right,
+  .animate-swipe-up {
+    animation: none;
+  }
+}
