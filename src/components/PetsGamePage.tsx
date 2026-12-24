@@ -3,13 +3,16 @@ import {
   Award,
   Crown,
   Gift,
+  Heart,
   History,
+  MessageCircle,
   PawPrint,
   RotateCcw,
   Search,
   Star,
   Trash2,
   TrendingUp,
+  X,
 } from 'lucide-react';
 import { PET_TREAT_OPTIONS } from '../data/seedData';
 import type {
@@ -25,9 +28,11 @@ import type {
 } from '../types';
 import {
   formatShortCash,
+  getBuyAgainCost,
   getUserAssetStats,
   PET_VALUE_TIERS,
 } from '../utils/currency';
+import { COUNTRY_OPTIONS, getCountryMeta } from '../utils/leaderboards';
 import {
   formatCash,
   formatRelativeTime,
@@ -39,6 +44,7 @@ import { CashDisplay } from './CashDisplay';
 import { InterestTags } from './InterestTags';
 import { LeaderboardsPanel } from './LeaderboardsPanel';
 import { PetActionButtons } from './PetActionButtons';
+import { PetsClassicShell } from './PetsClassicShell';
 import { PetsStatsPanel } from './PetsStatsPanel';
 import { TierBadge } from './TierBadge';
 
@@ -58,7 +64,11 @@ interface PetsGamePageProps {
   onBuyTreat: (userId: string, treat: PetTreatOption) => void;
   onToggleWishList: (userId: string) => void;
   onViewProfile: (userId: string) => void;
+  onOpenSendLuv: (userId: string) => void;
+  onOpenChat: (userId: string) => void;
   onOpenCoinStore: () => void;
+  dailyBonusAvailable: boolean;
+  onClaimDailyBonus: () => void;
   onSelectInterest: (tag: string) => void;
   onGoToTab: (tab: TopTabId, subTab?: string) => void;
 }
@@ -93,7 +103,11 @@ export function PetsGamePage({
   onBuyTreat,
   onToggleWishList,
   onViewProfile,
+  onOpenSendLuv,
+  onOpenChat,
   onOpenCoinStore,
+  dailyBonusAvailable,
+  onClaimDailyBonus,
   onSelectInterest,
   onGoToTab,
 }: PetsGamePageProps) {
@@ -102,9 +116,11 @@ export function PetsGamePage({
   const [maxValInput, setMaxValInput] = useState('');
   const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('all');
   const [genderFilter, setGenderFilter] = useState<'All' | Gender>('All');
+  const [countryFilter, setCountryFilter] = useState<string>('ALL');
   const [locationQuery, setLocationQuery] = useState('');
   const [sortBy, setSortBy] = useState<SortKey>('lowest');
   const [treatTargetId, setTreatTargetId] = useState<string | null>(null);
+  const [confirmReleaseId, setConfirmReleaseId] = useState<string | null>(null);
 
   const activeUserAchievements = useMemo(
     () => getUserAchievements(activeUser.id),
@@ -122,6 +138,18 @@ export function PetsGamePage({
   const wishedUsers = useMemo(
     () => wishListIds.map((id) => usersById[id]).filter(Boolean),
     [wishListIds, usersById]
+  );
+
+  const wisherUsers = useMemo(
+    () =>
+      users
+        .filter(
+          (u) =>
+            u.id !== activeUser.id &&
+            (appState.wishLists[u.id] ?? []).includes(activeUser.id)
+        )
+        .sort((a, b) => b.petCash - a.petCash),
+    [users, activeUser.id, appState.wishLists]
   );
 
   const filteredBuyPets = useMemo(() => {
@@ -145,6 +173,9 @@ export function PetsGamePage({
       if (ownershipFilter === 'unowned' && u.ownerId !== null) return false;
       if (ownershipFilter === 'owned' && u.ownerId === null) return false;
       if (genderFilter !== 'All' && u.gender !== genderFilter) return false;
+      if (countryFilter !== 'ALL' && (u.countryCode || 'GB').toUpperCase() !== countryFilter) {
+        return false;
+      }
       if (loc && !u.city.toLowerCase().includes(loc) && !u.name.toLowerCase().includes(loc)) {
         return false;
       }
@@ -164,6 +195,7 @@ export function PetsGamePage({
     maxValInput,
     ownershipFilter,
     genderFilter,
+    countryFilter,
     locationQuery,
     sortBy,
   ]);
@@ -194,6 +226,7 @@ export function PetsGamePage({
     setMaxValInput('');
     setOwnershipFilter('all');
     setGenderFilter('All');
+    setCountryFilter('ALL');
     setLocationQuery('');
     setSortBy('lowest');
   }
@@ -247,51 +280,35 @@ export function PetsGamePage({
   }
 
   return (
-    <section className="space-y-5">
-      {/* Compact Pets Page Title & Gold Bar */}
-      <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="font-display text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
-            Pets Game
-          </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Buy &amp; flip pets for profit · Hover any shorthand cash figure for the exact amount
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={() => onChangeSubTab('achievements')}
-            className="rounded-lg border border-blue-200 bg-blue-50 px-3 py-2 text-xs font-bold text-[#2563eb] hover:bg-blue-100 cursor-pointer"
-          >
-            🏆 {unlockedTotal}/{activeUserAchievements.length} Badges
-          </button>
-          <div className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-1.5">
-            <span className="text-[10px] font-semibold text-slate-500 mr-1.5">Gold</span>
-            <span className="font-display text-sm font-extrabold text-slate-900 tabular-nums">
-              🪙 {activeUser.coins.toLocaleString()}
-            </span>
-          </div>
-          <button
-            type="button"
-            onClick={onOpenCoinStore}
-            className="rounded-lg bg-slate-900 px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
-          >
-            + Gold / Convert
-          </button>
-        </div>
-      </div>
-
+    <section className="space-y-3">
+      <PetsClassicShell
+        activeUser={activeUser}
+        allUsers={appState.users}
+        usersById={usersById}
+        petActivity={petActivity}
+        dailyBonusAvailable={dailyBonusAvailable}
+        onClaimDailyBonus={onClaimDailyBonus}
+        onOpenCoinStore={onOpenCoinStore}
+        onViewProfile={onViewProfile}
+        onQuickSearchToBuy={(q) => {
+          setLocationQuery(q);
+          onChangeSubTab('buy-pets');
+        }}
+      >
       {/* Classic Tagged Pets Financial Breakdown + Ownership Chain */}
+      {activeSubTab === 'my-pets' && (
       <PetsStatsPanel
         targetUser={activeUser}
         allUsers={appState.users}
         usersById={usersById}
         activeUser={activeUser}
         wishListIds={wishListIds}
+        wishLists={appState.wishLists}
         title="🐾 My Pets Financial Summary"
         showOwnedList={activeSubTab === 'my-pets'}
+        onOpenWishersTab={() => onChangeSubTab('wishers')}
+        onOpenSendLuv={onOpenSendLuv}
+        onOpenChat={onOpenChat}
         onViewProfile={onViewProfile}
         onBuyPet={onBuyPet}
         onBuyAgainPet={onBuyAgainPet}
@@ -308,33 +325,62 @@ export function PetsGamePage({
         )}
         renderExtraPetRowActions={(pet) => {
           const sellRefund = Math.round(pet.petValue * 0.6);
+          const isConfirming = confirmReleaseId === pet.id;
           return (
             <>
               <button
                 type="button"
-                onClick={() =>
-                  setTreatTargetId((prev) => (prev === pet.id ? null : pet.id))
-                }
+                onClick={() => {
+                  setConfirmReleaseId(null);
+                  setTreatTargetId((prev) => (prev === pet.id ? null : pet.id));
+                }}
                 title="Buy a treat to boost this pet's value"
                 className="inline-flex min-h-[30px] items-center justify-center gap-1 rounded-lg bg-[#2563eb] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-700 cursor-pointer"
               >
                 <Gift className="h-3 w-3" />
                 Treat
               </button>
-              <button
-                type="button"
-                onClick={() => onSellPet(pet.id)}
-                title={`Release pet for 60% refund (${formatShortCash(sellRefund)})`}
-                className="inline-flex min-h-[30px] items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-[#e11d48] hover:bg-rose-100 cursor-pointer"
-              >
-                <Trash2 className="h-3 w-3" />
-                Release ({formatShortCash(sellRefund)})
-              </button>
+              {isConfirming ? (
+                <div className="inline-flex items-center gap-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmReleaseId(null);
+                      onSellPet(pet.id);
+                    }}
+                    title={`Confirm releasing ${pet.name} for ${formatShortCash(sellRefund)}`}
+                    className="inline-flex min-h-[30px] items-center justify-center gap-1 rounded-lg bg-[#e11d48] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                  >
+                    Drop (+{formatShortCash(sellRefund)})
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmReleaseId(null)}
+                    className="inline-flex min-h-[30px] items-center justify-center rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTreatTargetId(null);
+                    setConfirmReleaseId(pet.id);
+                  }}
+                  title={`Release pet for 60% refund (${formatShortCash(sellRefund)})`}
+                  className="inline-flex min-h-[30px] items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-[#e11d48] hover:bg-rose-100 cursor-pointer"
+                >
+                  <Trash2 className="h-3 w-3" />
+                  Release ({formatShortCash(sellRefund)})
+                </button>
+              )}
             </>
           );
         }}
         renderPetSubRow={(pet) => renderTreatPicker(pet)}
       />
+      )}
 
       {/* 1. MY PETS SUB-TAB: Flip Profit Notes */}
       {activeSubTab === 'my-pets' && myPets.length > 0 && (
@@ -387,7 +433,7 @@ export function PetsGamePage({
               ))}
             </div>
 
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-6">
+            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-slate-600">
                   Min Value ($)
@@ -445,6 +491,23 @@ export function PetsGamePage({
               </div>
               <div>
                 <label className="mb-1 block text-[11px] font-semibold text-slate-600">
+                  Country
+                </label>
+                <select
+                  value={countryFilter}
+                  onChange={(e) => setCountryFilter(e.target.value)}
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 focus:border-[#2563eb] focus:bg-white focus:outline-none"
+                >
+                  <option value="ALL">All Countries</option>
+                  {COUNTRY_OPTIONS.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.flag} {c.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
                   Location / Name
                 </label>
                 <div className="relative">
@@ -496,7 +559,7 @@ export function PetsGamePage({
               </button>
             </div>
           ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            <div className="grid gap-3 sm:grid-cols-2">
               {filteredBuyPets.map((member) => {
                 const isMine = member.ownerId === activeUser.id;
                 const owner = member.ownerId ? usersById[member.ownerId] : null;
@@ -551,7 +614,7 @@ export function PetsGamePage({
                           </button>
                         </div>
                         <p className="text-xs text-slate-500">
-                          {member.age} · {member.city} · {member.gender}
+                          {getCountryMeta(member.countryCode).flag} {member.age} · {member.city} · {member.gender}
                         </p>
                         <p className="mt-0.5 text-[11px] font-medium text-slate-600">
                           Owner:{' '}
@@ -662,9 +725,28 @@ export function PetsGamePage({
         </div>
       )}
 
-      {/* 3. WISH LIST SUB-TAB */}
+      {/* 3. WISH LIST SUB-TAB (People You Want to Buy) */}
       {activeSubTab === 'wish-list' && (
         <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
+            <div>
+              <h2 className="inline-flex items-center gap-1.5 font-display text-base font-extrabold text-slate-900">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+                My Wish List ({wishedUsers.length})
+              </h2>
+              <p className="text-xs text-slate-500">
+                Players you&apos;ve saved to buy later · Compare Value, Cash &amp; Assets before poaching
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onChangeSubTab('wishers')}
+              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
+            >
+              View My Wishers ({wisherUsers.length}) →
+            </button>
+          </div>
+
           {wishedUsers.length === 0 ? (
             <div className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center shadow-xs">
               <Star className="mx-auto h-9 w-9 text-slate-300" />
@@ -683,55 +765,285 @@ export function PetsGamePage({
               </button>
             </div>
           ) : (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs divide-y divide-slate-100">
-              {wishedUsers.map((member) => {
-                const owner = member.ownerId ? usersById[member.ownerId] : null;
-                const isMine = member.ownerId === activeUser.id;
-                const canAfford = activeUser.petCash >= member.petValue;
-                return (
-                  <div
-                    key={member.id}
-                    className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onViewProfile(member.id)}
-                      className="flex items-center gap-3 text-left cursor-pointer"
-                    >
-                      <Avatar
-                        src={member.avatar}
-                        name={member.name}
-                        className="h-14 w-14 rounded-xl"
-                        online={isUserVisiblyOnline(member)}
-                        showGifBadge
-                      />
-                      <div>
-                        <p className="font-display text-base font-bold text-slate-900">
-                          {member.name}, {member.age}
-                        </p>
-                        <p className="text-xs text-slate-500">
-                          {member.city} · Owner: {isMine ? 'You' : owner ? owner.name : 'Unowned'} ·{' '}
-                          <span className="font-bold text-emerald-700 tabular-nums">
-                            {formatCash(member.petValue)}
-                          </span>
-                        </p>
-                      </div>
-                    </button>
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-4 py-2.5">Member</th>
+                      <th className="px-3 py-2.5 text-right">Value</th>
+                      <th className="px-3 py-2.5 text-right">Cash</th>
+                      <th className="px-3 py-2.5 text-right">Assets</th>
+                      <th className="px-3 py-2.5">Owner</th>
+                      <th className="px-3 py-2.5">Affordability</th>
+                      <th className="px-4 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {wishedUsers.map((member) => {
+                      const owner = member.ownerId ? usersById[member.ownerId] : null;
+                      const isMine = member.ownerId === activeUser.id;
+                      const memberStats = getUserAssetStats(member, appState.users);
+                      const requiredCost = isMine
+                        ? getBuyAgainCost(member.petValue)
+                        : member.petValue;
+                      const shortfall = Math.max(0, requiredCost - activeUser.petCash);
+                      const canAfford = shortfall === 0;
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <PetActionButtons
-                        target={member}
-                        activeUser={activeUser}
-                        isWished={wishListIds.includes(member.id)}
-                        onBuyPet={onBuyPet}
-                        onBuyAgainPet={onBuyAgainPet}
-                        onToggleWishList={onToggleWishList}
-                        compact
-                      />
-                    </div>
-                  </div>
-                );
-              })}
+                      return (
+                        <tr key={member.id} className="hover:bg-slate-50/70">
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => onViewProfile(member.id)}
+                              className="group flex items-center gap-2.5 text-left cursor-pointer min-w-[160px]"
+                            >
+                              <Avatar
+                                src={member.avatar}
+                                name={member.name}
+                                className="h-11 w-11 shrink-0 rounded-lg border border-slate-200"
+                                online={isUserVisiblyOnline(member)}
+                                showGifBadge
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate font-display text-xs font-extrabold text-slate-900 group-hover:text-[#e11d48]">
+                                  {member.name}, {member.age}
+                                </p>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                                  <span className="text-[10px] text-slate-500">{member.city}</span>
+                                  <TierBadge value={member.petValue} compact />
+                                </div>
+                              </div>
+                            </button>
+                          </td>
+                          <td className="px-3 py-3 text-right font-extrabold text-[#e11d48] whitespace-nowrap">
+                            <CashDisplay value={member.petValue} />
+                          </td>
+                          <td className="px-3 py-3 text-right font-bold text-emerald-700 whitespace-nowrap">
+                            <CashDisplay value={member.petCash} />
+                          </td>
+                          <td className="px-3 py-3 text-right font-bold text-[#2563eb] whitespace-nowrap">
+                            <CashDisplay value={memberStats.totalAssets} />
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            {isMine ? (
+                              <span className="font-bold text-emerald-700">You</span>
+                            ) : owner ? (
+                              <button
+                                type="button"
+                                onClick={() => onViewProfile(owner.id)}
+                                className="font-semibold text-[#2563eb] hover:underline cursor-pointer"
+                              >
+                                {owner.name.split(' ')[0]}
+                              </button>
+                            ) : (
+                              <span className="font-semibold text-emerald-700">Free Agent</span>
+                            )}
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            {canAfford ? (
+                              <span className="font-bold text-emerald-700">
+                                ✅ You can afford!
+                              </span>
+                            ) : (
+                              <span className="font-semibold text-slate-500">
+                                Need <CashDisplay value={shortfall} className="font-bold text-slate-700" /> more
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-2">
+                              <PetActionButtons
+                                target={member}
+                                activeUser={activeUser}
+                                isWished={true}
+                                onBuyPet={onBuyPet}
+                                onBuyAgainPet={onBuyAgainPet}
+                                onToggleWishList={onToggleWishList}
+                                compact
+                                hideWishList
+                              />
+                              <button
+                                type="button"
+                                onClick={() => onToggleWishList(member.id)}
+                                title="Remove from Wish List"
+                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-rose-50 hover:text-[#e11d48] cursor-pointer"
+                              >
+                                <X className="h-3 w-3" />
+                                Remove
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 3B. WISHERS SUB-TAB (People Who Want to Buy You) */}
+      {activeSubTab === 'wishers' && (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 shadow-xs">
+            <div>
+              <h2 className="inline-flex items-center gap-1.5 font-display text-base font-extrabold text-slate-900">
+                <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
+                My Wishers ({wisherUsers.length})
+              </h2>
+              <p className="text-xs text-slate-600">
+                Members who have <strong>you</strong> on their Wish List! Send Luv or a quick message to encourage them to buy you and boost your value.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => onChangeSubTab('wish-list')}
+              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              View My Wish List ({wishedUsers.length}) →
+            </button>
+          </div>
+
+          {wisherUsers.length === 0 ? (
+            <div className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center shadow-xs">
+              <Heart className="mx-auto h-9 w-9 text-rose-200" />
+              <h2 className="mt-3 font-display text-lg font-bold text-slate-900">
+                No Wishers yet
+              </h2>
+              <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
+                Send Daily Luv, stay active in Meet Me, or update your avatar with an animated GIF to attract buyers!
+              </p>
+              <button
+                type="button"
+                onClick={() => onGoToTab('browse', 'all')}
+                className="mt-4 rounded-lg bg-[#e11d48] px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
+              >
+                Meet Members
+              </button>
+            </div>
+          ) : (
+            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                    <tr>
+                      <th className="px-4 py-2.5">Wisher</th>
+                      <th className="px-3 py-2.5 text-right">Their Cash</th>
+                      <th className="px-3 py-2.5 text-right">Their Value</th>
+                      <th className="px-3 py-2.5">Current Owner</th>
+                      <th className="px-4 py-2.5 text-right">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {wisherUsers.map((wisher) => {
+                      const owner = wisher.ownerId ? usersById[wisher.ownerId] : null;
+                      const isMine = wisher.ownerId === activeUser.id;
+                      const canBuyMeNow = wisher.petCash >= activeUser.petValue;
+                      const buyCost = isMine
+                        ? getBuyAgainCost(wisher.petValue)
+                        : wisher.petValue;
+
+                      return (
+                        <tr key={wisher.id} className="hover:bg-slate-50/70">
+                          <td className="px-4 py-3">
+                            <button
+                              type="button"
+                              onClick={() => onViewProfile(wisher.id)}
+                              className="group flex items-center gap-2.5 text-left cursor-pointer min-w-[160px]"
+                            >
+                              <Avatar
+                                src={wisher.avatar}
+                                name={wisher.name}
+                                className="h-11 w-11 shrink-0 rounded-lg border border-slate-200"
+                                online={isUserVisiblyOnline(wisher)}
+                                showGifBadge
+                              />
+                              <div className="min-w-0">
+                                <p className="truncate font-display text-xs font-extrabold text-slate-900 group-hover:text-[#e11d48]">
+                                  {wisher.name}, {wisher.age}
+                                </p>
+                                <div className="mt-0.5 flex flex-wrap items-center gap-1">
+                                  <span className="text-[10px] text-slate-500">{wisher.city}</span>
+                                  <TierBadge value={wisher.petValue} compact />
+                                </div>
+                              </div>
+                            </button>
+                          </td>
+                          <td className="px-3 py-3 text-right whitespace-nowrap">
+                            <p className="font-extrabold text-emerald-700">
+                              <CashDisplay value={wisher.petCash} />
+                            </p>
+                            <p
+                              className={`text-[10px] font-semibold ${
+                                canBuyMeNow ? 'text-emerald-600' : 'text-slate-400'
+                              }`}
+                            >
+                              {canBuyMeNow ? 'Can buy you now!' : 'Saving up'}
+                            </p>
+                          </td>
+                          <td className="px-3 py-3 text-right font-extrabold text-[#e11d48] whitespace-nowrap">
+                            <CashDisplay value={wisher.petValue} />
+                          </td>
+                          <td className="px-3 py-3 whitespace-nowrap">
+                            {isMine ? (
+                              <span className="font-bold text-emerald-700">You</span>
+                            ) : owner ? (
+                              <button
+                                type="button"
+                                onClick={() => onViewProfile(owner.id)}
+                                className="font-semibold text-[#2563eb] hover:underline cursor-pointer"
+                              >
+                                {owner.name.split(' ')[0]}
+                              </button>
+                            ) : (
+                              <span className="font-semibold text-emerald-700">Free Agent</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right">
+                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  isMine ? onBuyAgainPet(wisher.id) : onBuyPet(wisher.id)
+                                }
+                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap cursor-pointer ${
+                                  isMine
+                                    ? 'bg-amber-400 text-slate-950 hover:bg-amber-500'
+                                    : 'bg-emerald-600 text-white hover:bg-emerald-700'
+                                }`}
+                              >
+                                <PawPrint className="h-3 w-3" />
+                                {isMine
+                                  ? `Buy Again (+${formatShortCash(buyCost)})`
+                                  : `Buy Your Wisher (${formatShortCash(buyCost)})`}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenSendLuv(wisher.id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#e11d48] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-rose-700 whitespace-nowrap cursor-pointer"
+                              >
+                                <Heart className="h-3 w-3" />
+                                Send Luv
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onOpenChat(wisher.id)}
+                                className="inline-flex items-center gap-1 rounded-lg bg-[#2563eb] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700 whitespace-nowrap cursor-pointer"
+                              >
+                                <MessageCircle className="h-3 w-3" />
+                                Message
+                              </button>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             </div>
           )}
         </div>
@@ -1127,6 +1439,7 @@ export function PetsGamePage({
           onToggleWishList={onToggleWishList}
         />
       )}
+      </PetsClassicShell>
     </section>
   );
 }

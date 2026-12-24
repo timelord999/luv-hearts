@@ -1,17 +1,10 @@
-import { useRef, useState, type FormEvent } from 'react';
-import {
-  ArrowRight,
-  Heart,
-  LogIn,
-  Palette,
-  PawPrint,
-  ShieldCheck,
-  Sparkles,
-  X,
-} from 'lucide-react';
+import { useMemo, useRef, useState, type FormEvent } from 'react';
+import { ShieldCheck, X } from 'lucide-react';
 import { DAILY_FREE_LUV_LIMIT } from '../data/seedData';
 import type { Gender, UserProfile } from '../types';
 import { ANIMATED_AVATAR_PRESETS } from '../utils/animatedPresets';
+import { formatShortCash } from '../utils/currency';
+import { COUNTRY_OPTIONS, getCountryMeta } from '../utils/leaderboards';
 import { getTodayKey, isUserVisiblyOnline } from '../utils/storage';
 import { Avatar } from './Avatar';
 import { CashDisplay } from './CashDisplay';
@@ -25,42 +18,66 @@ interface PublicLandingPageProps {
   onNotify: (text: string, tone?: 'success' | 'info' | 'warning') => void;
 }
 
-type InfoModalKey = 'about' | 'safety' | 'guidelines' | 'pets-rules' | null;
+type InfoModalKey = 'about' | 'terms' | 'privacy' | 'safety' | 'help' | null;
 
 const INFO_CONTENT: Record<
   Exclude<InfoModalKey, null>,
   { title: string; body: string[] }
 > = {
   about: {
-    title: 'About Luv-Hearts',
+    title: 'About Luv Hearts',
     body: [
-      'Luv-Hearts brings back the energy of classic social discovery portals—mixing genuine connections, daily free Luvs, custom profile skins, animated GIF avatars, and the addictive Pets trading game.',
-      'Everything in this app runs locally in your browser using localStorage so your profiles, Pet Cash, Gold, badges, Luvs, and messages stay instant and private.',
+      'Luv Hearts brings back the classic social discovery experience—combining daily free Luvs, Meet Me voting, real-time messaging, custom profile skins, animated GIFs, and the Hearts trading game.',
+      'Everything runs instantly in your browser via local storage so your accounts, cash, leaderboards, and conversations stay fast and private.',
+    ],
+  },
+  terms: {
+    title: 'Terms of Service',
+    body: [
+      'You must be at least 18 years old to register or participate on Luv Hearts.',
+      'Be respectful and authentic when interacting with other members, posting status updates, or sending Luv notes.',
+    ],
+  },
+  privacy: {
+    title: 'Privacy Policy',
+    body: [
+      'Every member controls their own privacy settings, including online visibility, who can send direct messages, and minimum buyer cash thresholds.',
+      'All profile data and uploaded GIFs/photos are stored locally inside your browser storage for this session.',
     ],
   },
   safety: {
-    title: 'Safety & Privacy',
+    title: 'Safety Tips',
     body: [
-      'Every member controls their own Privacy Settings: toggle online visibility, restrict direct messages to mutual matches, or set a minimum buyer Pet Cash threshold.',
-      'You can block or report any member discreetly from their profile at any time.',
+      'Use the Block or Report options on any member profile or conversation if someone makes you uncomfortable.',
+      'Never share sensitive personal or financial details in public wall comments or early messages.',
     ],
   },
-  guidelines: {
-    title: 'Community Guidelines',
+  help: {
+    title: 'Help & Game Rules',
     body: [
-      'Be respectful, authentic, and kind in chats, profile comments, and Secret Admirer Luv notes.',
-      'Keep profiles and uploaded photos/GIFs suitable for all adult (18+) members. Harassment, spam, or impersonation is not permitted.',
-    ],
-  },
-  'pets-rules': {
-    title: 'Pets Trading Rules',
-    body: [
-      'Every new member starts as a Free Agent valued at $500 with $10,000 Pet Cash and 1,000 Gold.',
-      'Buying a Pet raises their value by 10%. Using Buy Again pays the 10% difference—half goes to the Pet and half goes to the previous owner as flip profit.',
-      'Releasing a Pet refunds 60% of its current value. Climb from Starter through Bronze, Silver, Gold, Diamond, and Master tiers!',
+      'New members start with $100,000 Cash, $10,000 Player Value, 1,000 Gold, and 10 Free Daily Luvs.',
+      'Buying a Heart raises their value by 10%. Releasing a Heart refunds 60%. To qualify for Value leaderboards, keep Assets >= 45% of Value and Cash >= 10% of Assets.',
     ],
   },
 };
+
+const MONTHS = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+const DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+const YEARS = Array.from({ length: 2008 - 1950 + 1 }, (_, i) => 2008 - i);
+
+function computeAge(day: number, month: number, year: number): number {
+  const now = new Date();
+  let age = now.getFullYear() - year;
+  const mDiff = now.getMonth() + 1 - month;
+  if (mDiff < 0 || (mDiff === 0 && now.getDate() < day)) {
+    age -= 1;
+  }
+  return age;
+}
 
 export function PublicLandingPage({
   users,
@@ -72,41 +89,53 @@ export function PublicLandingPage({
 }: PublicLandingPageProps) {
   const signupNameRef = useRef<HTMLInputElement>(null);
 
-  // Inline top-bar login state
+  // Top dark header inline login
   const [loginEmail, setLoginEmail] = useState('');
   const [loginPassword, setLoginPassword] = useState('');
 
-  // Floating Sign-Up card state
-  const [displayName, setDisplayName] = useState('');
-  const [gender, setGender] = useState<Gender>('Woman');
-  const [age, setAge] = useState('24');
-  const [city, setCity] = useState('London');
+  // Right-side classic Tagged registration form
+  const [username, setUsername] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [gender, setGender] = useState<Gender>('Woman');
+  const [birthDay, setBirthDay] = useState(15);
+  const [birthMonth, setBirthMonth] = useState(6);
+  const [birthYear, setBirthYear] = useState(1998);
+  const [countryCode, setCountryCode] = useState('GB');
   const [formError, setFormError] = useState('');
 
-  // Prompt modal when clicking a preview member card
   const [promptMember, setPromptMember] = useState<UserProfile | null>(null);
   const [infoModal, setInfoModal] = useState<InfoModalKey>(null);
 
-  const previewMembers = users.slice(0, 6);
   const animatedSampleSrc = ANIMATED_AVATAR_PRESETS[0].src;
-  const communityAvatars = [
-    animatedSampleSrc,
-    ...users.slice(0, 4).map((u) => u.avatar),
-  ];
+
+  // Build 12-tile 6x2 collage from live members (fallback cycles if <12 users)
+  const wallTiles = useMemo(() => {
+    if (users.length === 0) return [];
+    const sorted = [...users].sort((a, b) => b.petValue - a.petValue);
+    const tiles: { key: string; user: UserProfile }[] = [];
+    const targetCount = 12;
+    for (let i = 0; i < targetCount; i += 1) {
+      const user = sorted[i % sorted.length];
+      tiles.push({ key: `${user.id}-${i}`, user });
+    }
+    return tiles;
+  }, [users]);
 
   function focusSignupCard() {
     setPromptMember(null);
     const el = document.getElementById('join-signup-card');
     if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    window.setTimeout(() => signupNameRef.current?.focus(), 300);
+    window.setTimeout(() => signupNameRef.current?.focus(), 200);
   }
 
   function handleInlineLogin(e: FormEvent) {
     e.preventDefault();
     if (!loginEmail.trim()) {
-      onNotify('Enter your email or display name to log in (or use Try Instant Demo Account).', 'warning');
+      onNotify(
+        'Enter your email or username to sign in (or click Try Instant Demo Account).',
+        'warning'
+      );
       return;
     }
     onLoginSuccess(loginEmail.trim());
@@ -116,21 +145,17 @@ export function PublicLandingPage({
     e.preventDefault();
     setFormError('');
 
-    const trimmedName = displayName.trim();
-    const trimmedCity = city.trim();
+    const trimmedName = username.trim();
     const trimmedEmail = email.trim();
-    const parsedAge = parseInt(age, 10);
+    const age = computeAge(birthDay, birthMonth, birthYear);
+    const countryMeta = getCountryMeta(countryCode);
 
-    if (!trimmedName) {
-      setFormError('Please enter your display name.');
+    if (!trimmedName || trimmedName.length < 3) {
+      setFormError('Username must be at least 3 characters.');
       return;
     }
-    if (Number.isNaN(parsedAge) || parsedAge < 18 || parsedAge > 99) {
-      setFormError('You must be at least 18 years old to join Luv-Hearts.');
-      return;
-    }
-    if (!trimmedCity) {
-      setFormError('Please enter your city.');
+    if (users.some((u) => u.name.trim().toLowerCase() === trimmedName.toLowerCase())) {
+      setFormError('That username is already registered. Please choose another.');
       return;
     }
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
@@ -138,22 +163,27 @@ export function PublicLandingPage({
       return;
     }
     if (password.length < 4) {
-      setFormError('Please choose a password (at least 4 characters).');
+      setFormError('Please create a password (at least 4 characters).');
+      return;
+    }
+    if (age < 18) {
+      setFormError('You must be at least 18 years old to join Luv Hearts.');
       return;
     }
 
     onRegisterUser({
       name: trimmedName,
-      age: parsedAge,
+      age,
       gender,
-      city: trimmedCity,
-      bio: `New on Luv-Hearts from ${trimmedCity}. Say hi, send a Daily Luv, or buy me on Pets!`,
+      city: countryMeta.name === 'United Kingdom' ? 'London' : countryMeta.name,
+      countryCode: countryMeta.code,
+      bio: `New on Luv Hearts from ${countryMeta.name}. Say hi, send Daily Luv, or buy my Heart!`,
       avatar: animatedSampleSrc,
       gallery: [animatedSampleSrc],
       online: true,
-      petValue: 500,
+      petValue: 10000,
       ownerId: null,
-      petCash: 10000,
+      petCash: 100000,
       coins: 1000,
       lastActiveAt: Date.now(),
       joinedAt: Date.now(),
@@ -174,519 +204,438 @@ export function PublicLandingPage({
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f4f4f6] text-slate-900">
-      {/* Top Navigation Bar with Inline Classic Member Log In */}
-      <header className="sticky top-0 z-40 border-b border-slate-200 bg-white/95 backdrop-blur-sm shadow-2xs">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-2.5 sm:px-6">
-          {/* Logo */}
-          <a
-            href="#top"
-            className="flex items-center gap-2 whitespace-nowrap shrink-0"
-          >
-            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-[#e11d48] to-[#fb7185] text-sm text-white shadow-xs">
-              <Heart className="h-4 w-4 fill-white" />
+    <div
+      id="top"
+      className="min-h-screen flex flex-col bg-gradient-to-b from-[#e9e9e9] via-[#f5f5f5] to-[#f5f5f5] text-[12px] text-[#333333]"
+    >
+      {/* 1. TOP DARK HEADER WITH INLINE LOGIN FORM (Classic Tagged) */}
+      <header className="border-b border-black bg-gradient-to-b from-[#333333] to-[#1a1a1a] py-2.5 text-white">
+        <div className="mx-auto flex max-w-[980px] flex-wrap items-center justify-between gap-3 px-3">
+          <div className="flex items-baseline gap-2">
+            <span className="text-[26px] font-bold leading-none tracking-tight text-[#ff4d88]">
+              LuvHearts
             </span>
-            <span className="font-display text-lg font-extrabold tracking-tight text-slate-900">
-              Luv-<span className="text-[#e11d48]">Hearts</span>
+            <span className="hidden sm:inline text-[12px] font-normal text-[#bbbbbb]">
+              The Social Network for Meeting New People
             </span>
-          </a>
+          </div>
 
-          {/* Anchor Links */}
-          <nav
-            aria-label="Landing navigation"
-            className="hidden lg:flex items-center gap-5 text-xs font-semibold text-slate-600"
-          >
-            <a href="#how-it-works" className="hover:text-[#e11d48] transition-colors whitespace-nowrap">
-              How It Works
-            </a>
-            <a href="#meet-people" className="hover:text-[#e11d48] transition-colors whitespace-nowrap">
-              Meet People
-            </a>
-            <a href="#play-pets" className="hover:text-[#e11d48] transition-colors whitespace-nowrap">
-              Play Pets
-            </a>
-            <a href="#daily-luvs" className="hover:text-[#e11d48] transition-colors whitespace-nowrap">
-              Daily Luvs
-            </a>
-          </nav>
-
-          {/* Compact Inline Member Log In Bar */}
           <form
             onSubmit={handleInlineLogin}
-            className="flex items-center gap-1.5 flex-wrap sm:flex-nowrap"
+            className="flex flex-wrap items-end gap-2"
           >
-            <input
-              type="text"
-              value={loginEmail}
-              onChange={(e) => setLoginEmail(e.target.value)}
-              placeholder="Email or name"
-              aria-label="Member login email or name"
-              className="w-32 sm:w-36 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#e11d48] focus:bg-white focus:outline-none"
-            />
-            <input
-              type="password"
-              value={loginPassword}
-              onChange={(e) => setLoginPassword(e.target.value)}
-              placeholder="Password"
-              aria-label="Member login password"
-              className="w-24 sm:w-28 rounded-md border border-slate-300 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#e11d48] focus:bg-white focus:outline-none"
-            />
+            <div>
+              <label
+                htmlFor="login-email"
+                className="mb-0.5 block text-[11px] text-[#cccccc]"
+              >
+                Email or Username
+              </label>
+              <input
+                id="login-email"
+                type="text"
+                value={loginEmail}
+                onChange={(e) => setLoginEmail(e.target.value)}
+                placeholder="e.g. Chloe Bennett"
+                className="h-[25px] w-[145px] rounded-[2px] border border-[#111111] bg-white px-1.5 text-[12px] text-[#222222] focus:outline-none focus:ring-1 focus:ring-[#ff4d88]"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="login-pass"
+                className="mb-0.5 block text-[11px] text-[#cccccc]"
+              >
+                Password
+              </label>
+              <input
+                id="login-pass"
+                type="password"
+                value={loginPassword}
+                onChange={(e) => setLoginPassword(e.target.value)}
+                placeholder="••••••"
+                className="h-[25px] w-[125px] rounded-[2px] border border-[#111111] bg-white px-1.5 text-[12px] text-[#222222] focus:outline-none focus:ring-1 focus:ring-[#ff4d88]"
+              />
+            </div>
             <button
               type="submit"
-              className="inline-flex items-center gap-1 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-bold text-white transition-colors hover:bg-slate-800 whitespace-nowrap shrink-0 cursor-pointer"
+              className="h-[25px] rounded-[2px] border border-[#222222] bg-gradient-to-b from-[#666666] to-[#444444] px-3 text-[12px] font-bold text-white hover:from-[#555555] hover:to-[#3a3a3a] cursor-pointer"
             >
-              <LogIn className="h-3.5 w-3.5" />
-              Log In
+              Sign In
             </button>
           </form>
         </div>
       </header>
 
-      <main id="top" className="flex-1">
-        {/* Split Hero Section (Rose-Pink to Coral Gradient) */}
-        <section className="relative overflow-hidden bg-gradient-to-br from-[#e11d48] via-[#f43f5e] to-[#fb7185] text-white">
-          <div className="mx-auto grid max-w-7xl gap-8 px-4 py-12 sm:px-6 lg:grid-cols-12 lg:items-center lg:py-16">
-            {/* Left Side: Hook & Live Community Strip */}
-            <div className="lg:col-span-7 space-y-6">
-              <div className="space-y-4">
-                <h1 className="font-display text-[clamp(2.1rem,4.2vw,3.5rem)] font-extrabold leading-[1.08] tracking-tight text-balance">
-                  Meet New People, Send Daily Luv, and Build Your Pets Empire.
-                </h1>
-                <p className="max-w-2xl text-base sm:text-lg leading-relaxed text-rose-50/95">
-                  Join Luv-Hearts for free—get 10 Free Luvs every day, swipe in Meet Me, customize your profile skin with animated GIFs, and buy &amp; trade Pets.
-                </p>
-              </div>
+      {/* 2. SPLIT-SCREEN MAIN CONTAINER */}
+      <main className="mx-auto my-5 grid w-full max-w-[980px] flex-1 grid-cols-1 items-start gap-5 px-3 md:grid-cols-[1fr_340px]">
+        {/* LEFT COLUMN: PHOTO COLLAGE & GAME SHOWCASE */}
+        <section className="rounded-[3px] border border-[#d4d4d4] bg-white p-4">
+          <h1 className="mb-1.5 text-[20px] font-bold leading-snug text-[#222222]">
+            Meet New People, Play Hearts &amp; Climb the Top 10,000!
+          </h1>
+          <p className="mb-3.5 text-[13px] text-[#666666]">
+            Join players buying Hearts, voting on Meet Me, sending Daily Luv, and competing for #1 in their country.
+          </p>
 
-              {/* Live Community Strip */}
-              <div className="flex flex-wrap items-center gap-4 pt-1">
-                <div className="flex -space-x-2.5">
-                  {communityAvatars.map((src, idx) => (
-                    <div
-                      key={`hero-avatar-${idx}`}
-                      className="relative h-11 w-11 shrink-0 overflow-hidden rounded-full ring-2 ring-white bg-rose-200 shadow-sm"
-                    >
-                      <Avatar
-                        src={src}
-                        name={`Active member ${idx + 1}`}
-                        className="h-full w-full"
-                        showGifBadge={idx === 0}
-                        gifBadgeClassName="bottom-0 left-1/2 -translate-x-1/2 text-[7px] px-1 py-0"
-                      />
-                    </div>
-                  ))}
-                </div>
-
-                <div className="space-y-0.5 text-xs sm:text-sm font-semibold text-white">
-                  <p className="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="h-2 w-2 rounded-full bg-emerald-300 ring-2 ring-emerald-400/40" />
-                      1,420+ Members Online Now
-                    </span>
-                    <span aria-hidden="true" className="text-rose-200">
-                      •
-                    </span>
-                    <span>💖 48,900 Luvs Sent Today</span>
-                  </p>
-                  <p className="text-xs font-medium text-rose-100">
-                    Free forever · $10,000 starter Pet Cash · Instant demo access
-                  </p>
-                </div>
-              </div>
-
-              {/* Secondary Hero Actions */}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <a
-                  href="#meet-people"
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-white/15 px-4 py-2.5 text-xs font-bold text-white ring-1 ring-white/30 backdrop-blur-xs transition-colors hover:bg-white/25 whitespace-nowrap"
-                >
-                  See Who&apos;s Online
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </a>
-                <button
-                  type="button"
-                  onClick={onEnterDemo}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-white px-4 py-2.5 text-xs font-bold text-[#e11d48] shadow-sm transition-colors hover:bg-rose-50 whitespace-nowrap cursor-pointer"
-                >
-                  Try Instant Demo Account
-                </button>
-              </div>
-            </div>
-
-            {/* Right Side: Floating Join Luv-Hearts Free Card */}
-            <div className="lg:col-span-5">
-              <div
-                id="join-signup-card"
-                className="rounded-2xl bg-white p-6 text-slate-900 shadow-2xl"
-              >
-                <div className="mb-4">
-                  <h2 className="font-display text-xl font-extrabold text-slate-900">
-                    Join Luv-Hearts Free
-                  </h2>
-                  <p className="mt-0.5 text-xs text-slate-500">
-                    Start with 10 Free Luvs/day, $10,000 Pet Cash &amp; 1,000 Gold.
-                  </p>
-                </div>
-
-                {formError && (
-                  <div
-                    role="alert"
-                    className="mb-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-[#e11d48]"
-                  >
-                    {formError}
-                  </div>
-                )}
-
-                <form onSubmit={handleSignupSubmit} className="space-y-3">
-                  <div>
-                    <label
-                      htmlFor="landing-name"
-                      className="mb-1 block text-xs font-semibold text-slate-700"
-                    >
-                      Display Name
-                    </label>
-                    <input
-                      ref={signupNameRef}
-                      id="landing-name"
-                      type="text"
-                      value={displayName}
-                      onChange={(e) => setDisplayName(e.target.value)}
-                      placeholder="e.g. Sophie Bennett"
-                      className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-100"
-                    />
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2.5">
-                    <div className="col-span-1">
-                      <label
-                        htmlFor="landing-gender"
-                        className="mb-1 block text-xs font-semibold text-slate-700"
-                      >
-                        Gender
-                      </label>
-                      <select
-                        id="landing-gender"
-                        value={gender}
-                        onChange={(e) => setGender(e.target.value as Gender)}
-                        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-2.5 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none"
-                      >
-                        <option value="Woman">Woman</option>
-                        <option value="Man">Man</option>
-                        <option value="Non-binary">Non-binary</option>
-                      </select>
-                    </div>
-                    <div className="col-span-1">
-                      <label
-                        htmlFor="landing-age"
-                        className="mb-1 block text-xs font-semibold text-slate-700"
-                      >
-                        Age (18+)
-                      </label>
-                      <input
-                        id="landing-age"
-                        type="number"
-                        min={18}
-                        max={99}
-                        value={age}
-                        onChange={(e) => setAge(e.target.value)}
-                        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 tabular-nums focus:border-[#e11d48] focus:bg-white focus:outline-none"
-                      />
-                    </div>
-                    <div className="col-span-1">
-                      <label
-                        htmlFor="landing-city"
-                        className="mb-1 block text-xs font-semibold text-slate-700"
-                      >
-                        City
-                      </label>
-                      <input
-                        id="landing-city"
-                        type="text"
-                        value={city}
-                        onChange={(e) => setCity(e.target.value)}
-                        placeholder="London"
-                        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    <div>
-                      <label
-                        htmlFor="landing-email"
-                        className="mb-1 block text-xs font-semibold text-slate-700"
-                      >
-                        Email
-                      </label>
-                      <input
-                        id="landing-email"
-                        type="email"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                        placeholder="you@example.com"
-                        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-100"
-                      />
-                    </div>
-                    <div>
-                      <label
-                        htmlFor="landing-password"
-                        className="mb-1 block text-xs font-semibold text-slate-700"
-                      >
-                        Password
-                      </label>
-                      <input
-                        id="landing-password"
-                        type="password"
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                        placeholder="Create password"
-                        className="w-full rounded-lg border border-slate-300 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-rose-100"
-                      />
-                    </div>
-                  </div>
-
-                  <button
-                    type="submit"
-                    className="w-full rounded-xl bg-[#e11d48] px-4 py-3 text-sm font-extrabold text-white shadow-sm transition-colors hover:bg-rose-700 cursor-pointer"
-                  >
-                    Join Free &amp; Claim 10 Free Luvs 💖
-                  </button>
-
-                  <div className="relative py-1 text-center text-[11px] font-medium text-slate-400">
-                    <span className="bg-white px-2 relative z-10">or jump straight in</span>
-                    <div className="absolute inset-x-0 top-1/2 border-t border-slate-200" />
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={onEnterDemo}
-                    className="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-2.5 text-xs font-bold text-slate-800 transition-colors hover:bg-slate-100 cursor-pointer"
-                  >
-                    Try Instant Demo Account
-                  </button>
-                </form>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {/* Live Preview: Who's on Luv-Hearts Right Now (6-Card Horizontal Strip) */}
-        <section id="meet-people" className="mx-auto max-w-7xl px-4 py-12 sm:px-6">
-          <div className="mb-6 flex flex-col gap-2 sm:flex-row sm:items-end sm:justify-between">
-            <div>
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-                Live Preview: Who&apos;s on Luv-Hearts Right Now
-              </h2>
-              <p className="mt-1 text-sm text-slate-600">
-                Click any member to sign up or log in and start chatting, sending Luv, or buying them on Pets.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={focusSignupCard}
-              className="inline-flex items-center gap-1 text-xs font-bold text-[#e11d48] hover:underline whitespace-nowrap cursor-pointer"
-            >
-              Join Free to Browse All
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
-            {previewMembers.map((member) => {
-              const luvCount = getUserLuvCount(member.id);
-              const online = isUserVisiblyOnline(member);
+          {/* 6x2 Square Member & Value Collage */}
+          <div className="mb-3.5 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+            {wallTiles.map(({ key, user }) => {
+              const country = getCountryMeta(user.countryCode);
               return (
                 <button
-                  key={member.id}
+                  key={key}
                   type="button"
-                  onClick={() => setPromptMember(member)}
-                  className="group overflow-hidden rounded-xl border border-slate-200 bg-white text-left shadow-xs transition-all hover:-translate-y-0.5 hover:border-rose-300 hover:shadow-md cursor-pointer"
+                  onClick={() => setPromptMember(user)}
+                  title={`${user.name} (${country.name}) — Click to join`}
+                  className="group relative aspect-square overflow-hidden border border-[#cccccc] bg-[#eeeeee] cursor-pointer"
                 >
-                  <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
-                    <Avatar
-                      src={member.avatar}
-                      name={member.name}
-                      className="h-full w-full"
-                      imgClassName="object-cover object-top transition-transform duration-300 group-hover:scale-105"
-                      online={online}
-                      showGifBadge
-                    />
-                  </div>
-                  <div className="p-2.5 space-y-1">
-                    <p className="truncate font-display text-xs font-extrabold text-slate-900 group-hover:text-[#e11d48]">
-                      {member.name}, <span className="tabular-nums">{member.age}</span>
-                    </p>
-                    <p className="truncate text-[11px] text-slate-500">{member.city}</p>
-                    <div className="flex items-center justify-between pt-1 border-t border-slate-100 text-[11px] font-bold tabular-nums">
-                      <span className="text-[#e11d48]">💖 {luvCount}</span>
-                      <span className="text-emerald-700">
-                        🐾 <CashDisplay value={member.petValue} />
-                      </span>
-                    </div>
-                  </div>
+                  <Avatar
+                    src={user.avatar}
+                    name={user.name}
+                    className="h-full w-full rounded-none"
+                    imgClassName="object-cover object-top transition-transform duration-200 group-hover:scale-105"
+                  />
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/75 px-0.5 py-0.5 text-center text-[10px] font-bold text-[#8ce000] tabular-nums">
+                    {country.flag} {formatShortCash(user.petValue)}
+                  </span>
                 </button>
               );
             })}
           </div>
-        </section>
 
-        {/* 3-Column Feature Showcase: Why Luv-Hearts? */}
-        <section id="how-it-works" className="border-t border-slate-200 bg-white">
-          <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6">
-            <div className="mx-auto max-w-2xl text-center mb-10">
-              <h2 className="font-display text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-                Why Luv-Hearts?
-              </h2>
-              <p className="mt-2 text-sm sm:text-base text-slate-600">
-                Classic social discovery meets daily free Luvs, competitive Pets trading, and total self-expression.
+          {/* 3 Classic Tagged Pillars */}
+          <div className="grid grid-cols-1 gap-3 border-t border-[#eeeeee] pt-3 sm:grid-cols-3">
+            <div>
+              <strong className="mb-1 block text-[12px] text-[#d62d66]">
+                ❤️ Play Luv Hearts
+              </strong>
+              <p className="text-[11px] leading-relaxed text-[#666666]">
+                Start with $100,000 free cash, buy your favorite members, and grow your value.
               </p>
             </div>
-
-            <div className="grid gap-6 md:grid-cols-3">
-              {/* 1. 10 Free Luvs Every Day */}
-              <article
-                id="daily-luvs"
-                className="flex flex-col rounded-xl border border-slate-200 bg-[#f9fafb] p-6 space-y-3"
-              >
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-rose-100 text-[#e11d48]">
-                  <Heart className="h-5 w-5 fill-[#e11d48]" />
-                </div>
-                <h3 className="font-display text-lg font-extrabold text-slate-900">
-                  💖 10 Free Luvs Every Day
-                </h3>
-                <p className="text-sm leading-relaxed text-slate-600">
-                  Send custom hearts, roses, and secret admirer notes daily to climb the Most Luv&apos;d charts.
-                </p>
-              </article>
-
-              {/* 2. Addictive Pets Trading Game */}
-              <article
-                id="play-pets"
-                className="flex flex-col rounded-xl border border-slate-200 bg-[#f9fafb] p-6 space-y-3"
-              >
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-emerald-100 text-emerald-700">
-                  <PawPrint className="h-5 w-5" />
-                </div>
-                <h3 className="font-display text-lg font-extrabold text-slate-900">
-                  🐾 Addictive Pets Trading Game
-                </h3>
-                <p className="text-sm leading-relaxed text-slate-600">
-                  Start with $10,000 Pet Cash, buy undervalued pets, earn 5% flip profits, and rise from Starter to Master tier.
-                </p>
-              </article>
-
-              {/* 3. Custom Skins & Animated GIFs */}
-              <article className="flex flex-col rounded-xl border border-slate-200 bg-[#f9fafb] p-6 space-y-3">
-                <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-blue-100 text-[#2563eb]">
-                  <Palette className="h-5 w-5" />
-                </div>
-                <h3 className="font-display text-lg font-extrabold text-slate-900">
-                  🎨 Custom Skins &amp; Animated GIFs
-                </h3>
-                <p className="text-sm leading-relaxed text-slate-600">
-                  Express yourself with 8 profile skins, animated GIF avatars, and live real-time chat.
-                </p>
-              </article>
+            <div>
+              <strong className="mb-1 block text-[12px] text-[#d62d66]">
+                🏆 Top 10,000 Rankings
+              </strong>
+              <p className="text-[11px] leading-relaxed text-[#666666]">
+                Compete on live country and global leaderboards with country flag badges.
+              </p>
+            </div>
+            <div>
+              <strong className="mb-1 block text-[12px] text-[#d62d66]">
+                💬 Meet Me &amp; Browse
+              </strong>
+              <p className="text-[11px] leading-relaxed text-[#666666]">
+                Vote Yes or No on Meet Me, send Luv Gifts, and message new friends worldwide.
+              </p>
             </div>
           </div>
-        </section>
-      </main>
 
-      {/* Clean Footer */}
-      <footer className="border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-4 px-4 py-6 text-xs text-slate-600 sm:flex-row sm:items-center sm:justify-between sm:px-6">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="font-display text-sm font-extrabold text-slate-900">
-              💖 Luv-Hearts
+          {/* Instant Demo Action Strip */}
+          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#e6e6e6] bg-[#f9f9f9] px-3 py-2">
+            <span className="text-[11px] text-[#555555]">
+              Want to explore right away without registering?
             </span>
             <button
               type="button"
-              onClick={() => setInfoModal('about')}
-              className="hover:text-[#e11d48] hover:underline cursor-pointer"
+              onClick={onEnterDemo}
+              className="rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-3 py-1 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
             >
-              About Luv-Hearts
-            </button>
-            <button
-              type="button"
-              onClick={() => setInfoModal('safety')}
-              className="hover:text-[#e11d48] hover:underline cursor-pointer"
-            >
-              Safety &amp; Privacy
-            </button>
-            <button
-              type="button"
-              onClick={() => setInfoModal('guidelines')}
-              className="hover:text-[#e11d48] hover:underline cursor-pointer"
-            >
-              Community Guidelines
-            </button>
-            <button
-              type="button"
-              onClick={() => setInfoModal('pets-rules')}
-              className="hover:text-[#e11d48] hover:underline cursor-pointer"
-            >
-              Pets Rules
+              Try Instant Demo Account »
             </button>
           </div>
+        </section>
 
+        {/* RIGHT COLUMN: CLASSIC TAGGED REGISTRATION CARD */}
+        <aside
+          id="join-signup-card"
+          className="rounded-[3px] border border-[#c8c8c8] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+        >
+          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-3.5 py-2.5">
+            <h2 className="text-[16px] font-bold leading-tight text-[#222222]">
+              Join Luv Hearts Free
+            </h2>
+            <span className="text-[11px] font-bold text-[#2a8a00]">
+              🎁 Includes $100,000 Starting Cash Bonus!
+            </span>
+          </div>
+
+          <form onSubmit={handleSignupSubmit} className="space-y-2.5 p-3.5">
+            {formError && (
+              <div
+                role="alert"
+                className="rounded-[2px] border border-[#f5c6cb] bg-[#f8d7da] px-2.5 py-1.5 text-[11px] font-bold text-[#721c24]"
+              >
+                {formError}
+              </div>
+            )}
+
+            <div>
+              <label
+                htmlFor="reg-username"
+                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+              >
+                Username
+              </label>
+              <input
+                ref={signupNameRef}
+                id="reg-username"
+                type="text"
+                value={username}
+                onChange={(e) => setUsername(e.target.value)}
+                placeholder="Choose a display name"
+                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+                required
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="reg-email"
+                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+              >
+                Email Address
+              </label>
+              <input
+                id="reg-email"
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+                required
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="reg-password"
+                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+              >
+                Password
+              </label>
+              <input
+                id="reg-password"
+                type="password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Create a password"
+                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+                required
+              />
+            </div>
+
+            <div>
+              <label
+                htmlFor="reg-gender"
+                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+              >
+                Gender
+              </label>
+              <select
+                id="reg-gender"
+                value={gender}
+                onChange={(e) => setGender(e.target.value as Gender)}
+                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+              >
+                <option value="Woman">Female</option>
+                <option value="Man">Male</option>
+                <option value="Non-binary">Non-binary</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="mb-0.5 block text-[11px] font-bold text-[#444444]">
+                Birthday (Must be 18+)
+              </label>
+              <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-1.5">
+                <select
+                  aria-label="Birth day"
+                  value={birthDay}
+                  onChange={(e) => setBirthDay(Number(e.target.value))}
+                  className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1.5 text-[12px] text-[#333333]"
+                >
+                  {DAYS.map((d) => (
+                    <option key={d} value={d}>
+                      {d}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Birth month"
+                  value={birthMonth}
+                  onChange={(e) => setBirthMonth(Number(e.target.value))}
+                  className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1.5 text-[12px] text-[#333333]"
+                >
+                  {MONTHS.map((m, idx) => (
+                    <option key={m} value={idx + 1}>
+                      {m}
+                    </option>
+                  ))}
+                </select>
+                <select
+                  aria-label="Birth year"
+                  value={birthYear}
+                  onChange={(e) => setBirthYear(Number(e.target.value))}
+                  className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1.5 text-[12px] text-[#333333]"
+                >
+                  {YEARS.map((y) => (
+                    <option key={y} value={y}>
+                      {y}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div>
+              <label
+                htmlFor="reg-country"
+                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+              >
+                Country (Sets Your Leaderboard Flag)
+              </label>
+              <select
+                id="reg-country"
+                value={countryCode}
+                onChange={(e) => setCountryCode(e.target.value)}
+                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+              >
+                {COUNTRY_OPTIONS.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.flag} {c.name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <p className="text-[10px] leading-snug text-[#777777]">
+              By clicking <strong>Join Now</strong>, you confirm you are 18 or older and agree to the Luv Hearts{' '}
+              <button
+                type="button"
+                onClick={() => setInfoModal('terms')}
+                className="text-[#0066cc] hover:underline cursor-pointer"
+              >
+                Terms of Service
+              </button>{' '}
+              and{' '}
+              <button
+                type="button"
+                onClick={() => setInfoModal('privacy')}
+                className="text-[#0066cc] hover:underline cursor-pointer"
+              >
+                Privacy Policy
+              </button>
+              .
+            </p>
+
+            <button
+              type="submit"
+              className="w-full rounded-[3px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] py-2 text-[14px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
+            >
+              Join Now &raquo;
+            </button>
+          </form>
+        </aside>
+      </main>
+
+      {/* 3. FOOTER */}
+      <footer className="mx-auto mb-5 flex w-full max-w-[980px] flex-wrap items-center justify-between gap-2 border-t border-[#d4d4d4] px-3 pt-2.5 text-[11px] text-[#777777]">
+        <div>&copy; 2026 Luv Hearts. All rights reserved.</div>
+        <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={onEnterDemo}
-            className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-rose-200 bg-rose-50 px-3.5 py-2 text-xs font-bold text-[#e11d48] transition-colors hover:bg-rose-100 whitespace-nowrap cursor-pointer"
+            onClick={() => setInfoModal('about')}
+            className="text-[#0066cc] hover:underline cursor-pointer"
           >
-            <Sparkles className="h-3.5 w-3.5" />
-            Switch to Logged-In Home Portal
+            About
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            onClick={() => setInfoModal('terms')}
+            className="text-[#0066cc] hover:underline cursor-pointer"
+          >
+            Terms
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            onClick={() => setInfoModal('privacy')}
+            className="text-[#0066cc] hover:underline cursor-pointer"
+          >
+            Privacy
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            onClick={() => setInfoModal('safety')}
+            className="text-[#0066cc] hover:underline cursor-pointer"
+          >
+            Safety Tips
+          </button>
+          <span>•</span>
+          <button
+            type="button"
+            onClick={() => setInfoModal('help')}
+            className="text-[#0066cc] hover:underline cursor-pointer"
+          >
+            Help
           </button>
         </div>
       </footer>
 
-      {/* Prompt Modal when clicking a Preview Member Card */}
+      {/* Prompt Modal when clicking a Collage Tile */}
       {promptMember && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setPromptMember(null)}
         >
           <div
-            className="w-full max-w-sm overflow-hidden rounded-2xl bg-white p-6 text-center shadow-2xl space-y-4"
+            className="w-full max-w-xs overflow-hidden rounded-[3px] border border-[#cccccc] bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex justify-end -mt-2 -mr-2">
+            <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-3 py-2">
+              <strong className="text-[12px] text-[#222222]">
+                Meet {promptMember.name}
+              </strong>
               <button
                 type="button"
                 onClick={() => setPromptMember(null)}
                 aria-label="Close prompt"
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                className="text-[#666666] hover:text-[#111111] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <Avatar
-              src={promptMember.avatar}
-              name={promptMember.name}
-              className="mx-auto h-24 w-24 rounded-2xl border border-slate-200"
-              online={isUserVisiblyOnline(promptMember)}
-              showGifBadge
-            />
-            <div>
-              <h3 className="font-display text-xl font-extrabold text-slate-900">
-                Connect with {promptMember.name}, {promptMember.age}
-              </h3>
-              <p className="mt-1 text-xs text-slate-500">
-                {promptMember.city} · 💖 {getUserLuvCount(promptMember.id)} Luvs · 🐾{' '}
-                <CashDisplay value={promptMember.petValue} className="font-bold text-emerald-700" />
-              </p>
-              <p className="mt-2 text-xs text-slate-600">
-                Sign up free or log in to send {promptMember.name.split(' ')[0]} a Daily Luv, start a live chat, or buy them as a Pet!
-              </p>
-            </div>
-            <div className="space-y-2">
+            <div className="space-y-2.5 p-4 text-center">
+              <Avatar
+                src={promptMember.avatar}
+                name={promptMember.name}
+                className="mx-auto h-24 w-24 rounded-none border border-[#cccccc]"
+                online={isUserVisiblyOnline(promptMember)}
+                showGifBadge
+              />
+              <div>
+                <p className="font-bold text-[14px] text-[#222222]">
+                  {promptMember.name}, {promptMember.age}
+                </p>
+                <p className="text-[11px] text-[#666666]">
+                  {getCountryMeta(promptMember.countryCode).flag}{' '}
+                  {promptMember.city} • 💖 {getUserLuvCount(promptMember.id)} Luvs
+                </p>
+                <p className="mt-0.5 text-[12px] font-bold text-[#2a8a00]">
+                  Heart Value: <CashDisplay value={promptMember.petValue} />
+                </p>
+              </div>
               <button
                 type="button"
                 onClick={focusSignupCard}
-                className="w-full rounded-xl bg-[#e11d48] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-rose-700 cursor-pointer"
+                className="w-full rounded-[3px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] py-2 text-[12px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
               >
-                Sign Up Free &amp; Claim 10 Luvs 💖
+                Join Free &amp; Get $100,000 Cash »
               </button>
               <button
                 type="button"
@@ -694,9 +643,9 @@ export function PublicLandingPage({
                   setPromptMember(null);
                   onEnterDemo();
                 }}
-                className="w-full rounded-xl border border-slate-300 bg-slate-50 px-4 py-2 text-xs font-bold text-slate-800 hover:bg-slate-100 cursor-pointer"
+                className="w-full rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] py-1.5 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
               >
-                Log In Instantly (Demo Account)
+                Sign In with Demo Account
               </button>
             </div>
           </div>
@@ -706,41 +655,43 @@ export function PublicLandingPage({
       {/* Footer Info Modal */}
       {infoModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
           role="dialog"
           aria-modal="true"
           onClick={() => setInfoModal(null)}
         >
           <div
-            className="w-full max-w-md rounded-2xl bg-white p-6 shadow-2xl space-y-4"
+            className="w-full max-w-md overflow-hidden rounded-[3px] border border-[#cccccc] bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-start justify-between gap-3">
-              <h3 className="inline-flex items-center gap-2 font-display text-lg font-extrabold text-slate-900">
-                <ShieldCheck className="h-5 w-5 text-[#e11d48]" />
+            <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-3 py-2">
+              <strong className="inline-flex items-center gap-1.5 text-[13px] text-[#222222]">
+                <ShieldCheck className="h-4 w-4 text-[#d62d66]" />
                 {INFO_CONTENT[infoModal].title}
-              </h3>
+              </strong>
               <button
                 type="button"
                 onClick={() => setInfoModal(null)}
                 aria-label="Close info modal"
-                className="rounded-full p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
+                className="text-[#666666] hover:text-[#111111] cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="space-y-2.5 text-sm leading-relaxed text-slate-600">
+            <div className="space-y-2 p-4 text-[12px] leading-relaxed text-[#444444]">
               {INFO_CONTENT[infoModal].body.map((para, i) => (
                 <p key={i}>{para}</p>
               ))}
+              <div className="pt-2 text-right">
+                <button
+                  type="button"
+                  onClick={() => setInfoModal(null)}
+                  className="rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-4 py-1 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
+                >
+                  Close
+                </button>
+              </div>
             </div>
-            <button
-              type="button"
-              onClick={() => setInfoModal(null)}
-              className="w-full rounded-xl bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
-            >
-              Got It
-            </button>
           </div>
         </div>
       )}

@@ -13,6 +13,7 @@ import {
 import type { ProfileSubTab, TopTabId, UserProfile } from '../types';
 import { formatRelativeTime, isUserVisiblyOnline } from '../utils/storage';
 import { Avatar } from './Avatar';
+import { CashDisplay } from './CashDisplay';
 
 export interface SubNavItem {
   id: string;
@@ -255,6 +256,18 @@ export function Header({
               <span aria-hidden="true">💖</span>
               <span className="tabular-nums">{freeLuvRemaining}/10</span>
               <span className="hidden xl:inline font-semibold">Luvs</span>
+            </button>
+
+            {/* Live Pet Cash Counter */}
+            <button
+              id="header-cash"
+              type="button"
+              onClick={() => onSelectTab('pets')}
+              title="Pet Cash balance — click to open Pets"
+              className="hidden lg:inline-flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-md border border-emerald-200 bg-emerald-50 px-2 text-xs font-bold text-[#15803d] hover:bg-emerald-100 cursor-pointer"
+            >
+              <span aria-hidden="true">💵</span>
+              <CashDisplay value={activeUser.petCash} />
             </button>
 
             {/* Live Gold Counter */}

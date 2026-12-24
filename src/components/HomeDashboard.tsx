@@ -1,11 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useMemo, useState, type FormEvent } from 'react';
 import {
   Camera,
   Edit3,
   Heart,
   MessageSquare,
   Palette,
-  PawPrint,
   X,
 } from 'lucide-react';
 import { DAILY_FREE_LUV_LIMIT } from '../data/seedData';
@@ -19,6 +18,11 @@ import type {
   UserProfile,
 } from '../types';
 import { getUserAssetStats } from '../utils/currency';
+import {
+  computeRankedPlayers,
+  getCountryMeta,
+  TOP_RANK_LIMIT,
+} from '../utils/leaderboards';
 import {
   formatRelativeTime,
   getDailyLuvRemaining,
@@ -52,7 +56,7 @@ interface HomeDashboardProps {
 
 const FEED_CATEGORY_LABEL: Record<NonNullable<FeedPost['category']>, string> = {
   status: '',
-  pet: 'Pets',
+  pet: 'Hearts',
   match: 'Match',
   gift: 'Gift',
   wink: 'Wink 😉',
@@ -86,9 +90,31 @@ export function HomeDashboard({
   const [openCommentPostIds, setOpenCommentPostIds] = useState<Record<string, boolean>>({});
   const [commentDrafts, setCommentDrafts] = useState<Record<string, string>>({});
 
-  const assetStats = getUserAssetStats(activeUser, appState.users);
+  const assetStats = useMemo(
+    () => getUserAssetStats(activeUser, appState.users),
+    [activeUser, appState.users]
+  );
+  const activeCountry = getCountryMeta(activeUser.countryCode);
   const owner = activeUser.ownerId ? usersById[activeUser.ownerId] : null;
   const freeLuvRemaining = getDailyLuvRemaining(activeUser);
+
+  const rankedPlayers = useMemo(
+    () => computeRankedPlayers(appState.users),
+    [appState.users]
+  );
+  const activeRanking = useMemo(
+    () => rankedPlayers.find((r) => r.userId === activeUser.id) ?? null,
+    [rankedPlayers, activeUser.id]
+  );
+  const top3Country = useMemo(() => {
+    const code = (activeUser.countryCode || 'GB').toUpperCase();
+    const eligible = rankedPlayers
+      .filter((r) => r.countryCode === code && r.isValueEligible)
+      .sort((a, b) => (a.countryValueRank ?? 999999) - (b.countryValueRank ?? 999999))
+      .slice(0, 3);
+    if (eligible.length > 0) return eligible;
+    return rankedPlayers.slice(0, 3);
+  }, [rankedPlayers, activeUser.countryCode]);
 
   const myVisits = visits
     .filter((v) => v.targetId === activeUser.id && v.visitorId !== activeUser.id)
@@ -100,12 +126,26 @@ export function HomeDashboard({
       (fr.fromUserId === activeUser.id || fr.toUserId === activeUser.id)
   ).length;
 
+  const mutualMatches = useMemo(() => {
+    const seen = new Set<string>();
+    const list: UserProfile[] = [];
+    for (const m of appState.matches) {
+      if (!m.userIds.includes(activeUser.id)) continue;
+      const otherId = m.userIds[0] === activeUser.id ? m.userIds[1] : m.userIds[0];
+      if (seen.has(otherId)) continue;
+      const u = usersById[otherId];
+      if (!u) continue;
+      seen.add(otherId);
+      list.push(u);
+    }
+    return list;
+  }, [appState.matches, activeUser.id, usersById]);
+
   const meetDeck = users.filter(
     (u) => u.id !== activeUser.id && !userSwipes[u.id]
   );
   const currentMeetCard = meetDeck[0] ?? null;
 
-  // Unique 2x3 grid of visitors
   const viewerThumbnails: { visit: ProfileVisit; user: UserProfile }[] = [];
   const seenVisitorIds = new Set<string>();
   for (const v of myVisits) {
@@ -117,13 +157,12 @@ export function HomeDashboard({
     if (viewerThumbnails.length >= 6) break;
   }
 
-  // 2x3 grid of online people
   const onlinePeople = users.filter(
     (u) => u.id !== activeUser.id && isUserVisiblyOnline(u)
   );
   const onlineGrid = (
     onlinePeople.length > 0 ? onlinePeople : users.filter((u) => u.id !== activeUser.id)
-  ).slice(0, 6);
+  ).slice(0, 8);
 
   const sortedPosts = [...posts]
     .sort((a, b) => b.createdAt - a.createdAt)
@@ -146,177 +185,182 @@ export function HomeDashboard({
   }
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[240px_minmax(0,1fr)_280px] items-start">
-      {/* LEFT SIDEBAR (240px) */}
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[215px_minmax(0,1fr)_235px] items-start text-[12px] text-[#333333]">
+      {/* LEFT SIDEBAR: PROFILE, STATS & ONLINE FRIENDS */}
       <aside className="space-y-3">
-        {/* Profile Photo Card */}
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white p-3 shadow-2xs">
-          <button
-            type="button"
-            onClick={() => onViewProfile(activeUser.id)}
-            className="block w-full overflow-hidden rounded border border-slate-200 bg-slate-100 cursor-pointer"
-          >
-            <Avatar
-              src={activeUser.avatar}
-              name={activeUser.name}
-              className="aspect-square w-full"
-              online={isUserVisiblyOnline(activeUser)}
-              showGifBadge
-            />
-          </button>
-
-          <div className="mt-1.5 flex items-center justify-between text-[11px]">
-            <button
-              type="button"
-              onClick={() => onGoToTab('profile', 'gallery')}
-              className="font-semibold text-[#2563eb] hover:underline cursor-pointer"
-            >
-              Edit Photo
-            </button>
-            <button
-              type="button"
-              onClick={() => onViewProfile(activeUser.id)}
-              className="font-semibold text-[#e11d48] hover:underline cursor-pointer"
-            >
-              View My Profile
-            </button>
+        <section className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222] truncate">
+            Welcome, {activeUser.name.split(' ')[0]}
           </div>
 
-          <div className="mt-2.5 border-t border-slate-100 pt-2">
-            <h2 className="truncate font-display text-base font-extrabold text-slate-900">
-              {activeUser.name}
-            </h2>
-            <p className="text-xs text-slate-500">
-              {activeUser.age} · {activeUser.city}
-            </p>
-          </div>
+          <div className="p-2.5">
+            <div className="mb-2.5 flex gap-2.5">
+              <button
+                type="button"
+                onClick={() => onViewProfile(activeUser.id)}
+                className="shrink-0 cursor-pointer"
+              >
+                <Avatar
+                  src={activeUser.avatar}
+                  name={activeUser.name}
+                  className="h-16 w-16 rounded-none border border-[#bbbbbb] bg-[#dddddd]"
+                  online={isUserVisiblyOnline(activeUser)}
+                  showGifBadge
+                />
+              </button>
+              <div className="min-w-0 leading-relaxed">
+                <button
+                  type="button"
+                  onClick={() => onViewProfile(activeUser.id)}
+                  className="block max-w-full truncate text-left font-bold text-[#0066cc] hover:underline cursor-pointer"
+                >
+                  {activeUser.name}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onGoToTab('profile', 'edit')}
+                  className="block text-[11px] text-[#0066cc] hover:underline cursor-pointer"
+                >
+                  Edit Profile
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onGoToTab('profile', 'gallery')}
+                  className="block text-[11px] text-[#0066cc] hover:underline cursor-pointer"
+                >
+                  Add Photos ({activeUser.gallery.length})
+                </button>
+              </div>
+            </div>
 
-          {/* Quick Stats Table */}
-          <table className="mt-3 w-full border-collapse border border-slate-200 text-xs">
-            <tbody className="divide-y divide-slate-200">
-              <tr>
-                <td className="px-2 py-1.5 text-slate-600">
-                  <button
-                    type="button"
-                    onClick={() => onGoToTab('home', 'viewed')}
-                    className="hover:text-[#2563eb] hover:underline cursor-pointer"
-                  >
-                    Profile Views
-                  </button>
-                </td>
-                <td className="px-2 py-1.5 text-right font-bold text-slate-900 tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() => onGoToTab('home', 'viewed')}
-                    className="hover:text-[#2563eb] cursor-pointer"
-                  >
-                    {myVisits.length}
-                  </button>
-                </td>
-              </tr>
-              <tr>
-                <td className="px-2 py-1.5 text-slate-600">
-                  <button
-                    type="button"
-                    onClick={() => onGoToTab('home', 'requests')}
-                    className="hover:text-[#2563eb] hover:underline cursor-pointer"
-                  >
-                    Friends
-                  </button>
-                </td>
-                <td className="px-2 py-1.5 text-right font-bold text-slate-900 tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() => onGoToTab('home', 'requests')}
-                    className="hover:text-[#2563eb] cursor-pointer"
-                  >
-                    {acceptedFriendsCount}
-                  </button>
-                </td>
-              </tr>
-              <tr>
-                <td className="px-2 py-1.5 text-slate-600">
-                  <button
-                    type="button"
-                    onClick={() => onGoToTab('home', 'luvs')}
-                    className="hover:text-[#e11d48] hover:underline cursor-pointer"
-                  >
-                    Total Luvs 💖
-                  </button>
-                </td>
-                <td className="px-2 py-1.5 text-right font-bold text-[#e11d48] tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() => onGoToTab('home', 'luvs')}
-                    className="cursor-pointer"
-                  >
-                    {getUserLuvCount(activeUser.id)}
-                  </button>
-                </td>
-              </tr>
-              <tr>
-                <td className="px-2 py-1.5 text-slate-600">
-                  <button
-                    type="button"
-                    onClick={() => onGoToTab('pets', 'my-pets')}
-                    className="hover:text-emerald-700 hover:underline cursor-pointer"
-                  >
-                    Pet Value $
-                  </button>
-                </td>
-                <td className="px-2 py-1.5 text-right font-bold text-emerald-700 tabular-nums">
-                  <button
-                    type="button"
-                    onClick={() => onGoToTab('pets', 'my-pets')}
-                    className="cursor-pointer"
-                  >
-                    <CashDisplay value={activeUser.petValue} />
-                  </button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
+            <div className="divide-y divide-dotted divide-[#e0e0e0]">
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-[#555555]">Profile Views:</span>
+                <button
+                  type="button"
+                  onClick={() => onGoToTab('home', 'viewed')}
+                  className="font-bold text-[#0066cc] hover:underline tabular-nums cursor-pointer"
+                >
+                  {myVisits.length}
+                </button>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-[#555555]">Friends:</span>
+                <button
+                  type="button"
+                  onClick={() => onGoToTab('home', 'requests')}
+                  className="font-bold text-[#0066cc] hover:underline tabular-nums cursor-pointer"
+                >
+                  {acceptedFriendsCount}
+                </button>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-[#555555]">Mutual Matches:</span>
+                <button
+                  type="button"
+                  onClick={() => onGoToTab('meet', 'play')}
+                  className="font-bold text-[#0066cc] hover:underline tabular-nums cursor-pointer"
+                >
+                  {mutualMatches.length}
+                </button>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-[#555555]">Total Luvs:</span>
+                <button
+                  type="button"
+                  onClick={() => onGoToTab('home', 'luvs')}
+                  className="font-bold text-[#d62d66] hover:underline tabular-nums cursor-pointer"
+                >
+                  💖 {getUserLuvCount(activeUser.id)}
+                </button>
+              </div>
+              <div className="flex items-center justify-between py-1.5">
+                <span className="text-[#555555]">Heart Rank:</span>
+                <strong className="text-[#111111] tabular-nums">
+                  {activeRanking?.countryValueRank
+                    ? `#${activeRanking.countryValueRank.toLocaleString()} `
+                    : activeRanking?.globalValueRank && activeRanking.globalValueRank <= TOP_RANK_LIMIT
+                    ? `#${activeRanking.globalValueRank.toLocaleString()} `
+                    : 'Unranked '}
+                  <span aria-hidden="true">{activeCountry.flag}</span>
+                </strong>
+              </div>
+            </div>
+          </div>
         </section>
 
-        {/* Quick Links Menu */}
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-          <div className="border-b border-slate-200 bg-slate-50 px-3 py-2">
-            <h3 className="text-[11px] font-extrabold uppercase tracking-wide text-slate-600">
-              Quick Links
-            </h3>
+        {/* Online Friends (4-col square thumbnail grid) */}
+        <section className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            <span>Online Now ({onlinePeople.length || onlineGrid.length})</span>
+            <button
+              type="button"
+              onClick={() => onGoToTab('browse', 'online')}
+              className="text-[10px] font-normal text-[#0066cc] hover:underline cursor-pointer"
+            >
+              All »
+            </button>
           </div>
-          <nav className="divide-y divide-slate-100 text-xs">
+          <div className="grid grid-cols-4 gap-1 p-2">
+            {onlineGrid.map((member) => (
+              <button
+                key={member.id}
+                type="button"
+                onClick={() => onViewProfile(member.id)}
+                title={`${member.name} (${member.city})`}
+                className="group relative aspect-square overflow-hidden border border-[#cccccc] bg-[#eeeeee] hover:border-[#ff4d88] cursor-pointer"
+              >
+                <Avatar
+                  src={member.avatar}
+                  name={member.name}
+                  className="h-full w-full rounded-none"
+                  imgClassName="object-cover object-top"
+                />
+                {isUserVisiblyOnline(member) && (
+                  <span className="absolute bottom-0.5 right-0.5 h-2 w-2 rounded-full border border-white bg-[#2ecc71]" />
+                )}
+              </button>
+            ))}
+          </div>
+        </section>
+
+        {/* Quick Links */}
+        <section className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            Quick Links
+          </div>
+          <nav className="divide-y divide-[#eeeeee] text-[11px]">
             <button
               type="button"
               onClick={() => onGoToTab('profile', 'gallery')}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563eb] cursor-pointer"
+              className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[#0066cc] hover:bg-[#fafafa] hover:underline cursor-pointer"
             >
-              <Camera className="h-3.5 w-3.5 text-[#2563eb]" />
+              <Camera className="h-3.5 w-3.5 text-[#555555]" />
               My Photos ({activeUser.gallery.length})
             </button>
             <button
               type="button"
               onClick={() => onGoToTab('profile', 'edit')}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50 hover:text-[#2563eb] cursor-pointer"
+              className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[#0066cc] hover:bg-[#fafafa] hover:underline cursor-pointer"
             >
-              <Edit3 className="h-3.5 w-3.5 text-slate-500" />
+              <Edit3 className="h-3.5 w-3.5 text-[#555555]" />
               Edit Profile
             </button>
             <button
               type="button"
               onClick={() => onGoToTab('profile', 'skin')}
-              className="flex w-full items-center gap-2 px-3 py-2 text-left font-medium text-slate-700 hover:bg-slate-50 hover:text-[#e11d48] cursor-pointer"
+              className="flex w-full items-center gap-2 px-2.5 py-1.5 text-left text-[#0066cc] hover:bg-[#fafafa] hover:underline cursor-pointer"
             >
-              <Palette className="h-3.5 w-3.5 text-[#e11d48]" />
-              Customize Skin
+              <Palette className="h-3.5 w-3.5 text-[#d62d66]" />
+              Customize Profile Skin
             </button>
             <button
               type="button"
               onClick={() => onGoToTab('luv', 'received')}
-              className="flex w-full items-center justify-between px-3 py-2 text-left font-semibold text-[#e11d48] hover:bg-rose-50/70 cursor-pointer"
+              className="flex w-full items-center justify-between px-2.5 py-1.5 text-left font-bold text-[#d62d66] hover:bg-[#fff8fb] cursor-pointer"
             >
               <span>💖 Daily Free Luvs</span>
-              <span className="tabular-nums font-bold">
+              <span className="tabular-nums">
                 {freeLuvRemaining}/{DAILY_FREE_LUV_LIMIT}
               </span>
             </button>
@@ -324,85 +368,40 @@ export function HomeDashboard({
         </section>
       </aside>
 
-      {/* CENTER COLUMN (1fr) */}
-      <div className="min-w-0 space-y-4">
-        {/* Warm Luv-Hearts Welcome Banner */}
-        <section className="overflow-hidden rounded-lg border border-rose-200/80 bg-gradient-to-r from-[#e11d48] via-[#f43f5e] to-[#fb7185] p-4 text-white shadow-xs">
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <div className="min-w-0">
-              <h2 className="font-display text-base sm:text-lg font-extrabold leading-tight">
-                Welcome back, {activeUser.name.split(' ')[0]}!
-              </h2>
-              <p className="mt-0.5 text-xs text-rose-50/95">
-                You have{' '}
-                <strong className="tabular-nums">
-                  {freeLuvRemaining}/{DAILY_FREE_LUV_LIMIT} Free Luvs
-                </strong>{' '}
-                left today and{' '}
-                <strong>
-                  <CashDisplay value={activeUser.petCash} />
-                </strong>{' '}
-                ready to spend.
-              </p>
-            </div>
-            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
-              <button
-                type="button"
-                onClick={() => onGoToTab('browse', 'all')}
-                className="rounded-lg bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#e11d48] shadow-2xs transition-colors hover:bg-rose-50 whitespace-nowrap cursor-pointer"
-              >
-                Send Daily Luv 💖
-              </button>
-              <button
-                type="button"
-                onClick={() => onGoToTab('meet', 'play')}
-                className="rounded-lg bg-white/15 px-2.5 py-1.5 text-[11px] font-bold text-white ring-1 ring-white/30 transition-colors hover:bg-white/25 whitespace-nowrap cursor-pointer"
-              >
-                Play Meet Me 🔥
-              </button>
-              <button
-                type="button"
-                onClick={() => onGoToTab('pets', 'buy-pets')}
-                className="rounded-lg bg-slate-900/80 px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-slate-900 whitespace-nowrap cursor-pointer"
-              >
-                Browse Pets 🐾
-              </button>
-            </div>
-          </div>
-        </section>
-
+      {/* CENTER DYNAMIC COLUMN: SHARE UPDATE, MEET ME STRIP & NEWS FEED */}
+      <div className="min-w-0 space-y-3">
         {latestMatchUser && (
           <div
             role="alert"
-            className="animate-match-banner flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gradient-to-r from-[#e11d48] to-[#2563eb] p-3.5 text-white shadow-sm"
+            className="animate-match-banner flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[#e11d48] bg-gradient-to-r from-[#e11d48] to-[#fb7185] px-3 py-2 text-white"
           >
-            <div className="flex items-center gap-2.5">
-              <div className="flex -space-x-2">
-                <Avatar src={activeUser.avatar} name={activeUser.name} className="h-9 w-9 rounded-full ring-2 ring-white" />
-                <Avatar src={latestMatchUser.avatar} name={latestMatchUser.name} className="h-9 w-9 rounded-full ring-2 ring-white" />
+            <div className="flex items-center gap-2">
+              <div className="flex -space-x-1.5">
+                <Avatar src={activeUser.avatar} name={activeUser.name} className="h-8 w-8 rounded-full ring-2 ring-white" />
+                <Avatar src={latestMatchUser.avatar} name={latestMatchUser.name} className="h-8 w-8 rounded-full ring-2 ring-white" />
               </div>
               <div>
-                <p className="font-display text-sm font-extrabold leading-tight">
+                <p className="font-bold text-[12px] leading-tight">
                   💖 It&apos;s a Mutual Match!
                 </p>
-                <p className="text-[11px] text-white/90">
-                  You &amp; {latestMatchUser.name} liked each other!
+                <p className="text-[11px] text-white/95">
+                  You &amp; {latestMatchUser.name} both said Yes!
                 </p>
               </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => onOpenChat(latestMatchUser.id)}
-                className="rounded bg-white px-2.5 py-1 text-xs font-bold text-[#e11d48] hover:bg-rose-50 cursor-pointer"
+                className="rounded-[2px] border border-white/60 bg-white px-2.5 py-1 text-[11px] font-bold text-[#e11d48] hover:bg-rose-50 cursor-pointer"
               >
-                Message
+                Send Message
               </button>
               <button
                 type="button"
                 onClick={onDismissMatchBanner}
                 aria-label="Dismiss match banner"
-                className="rounded-full bg-white/20 p-1 text-white hover:bg-white/30 cursor-pointer"
+                className="rounded-[2px] p-1 text-white hover:bg-white/20 cursor-pointer"
               >
                 <X className="h-3.5 w-3.5" />
               </button>
@@ -410,80 +409,86 @@ export function HomeDashboard({
           </div>
         )}
 
-        {/* Top Box: "Meet Me" Quick-Play Strip */}
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3.5 py-2">
-            <h2 className="font-display text-sm font-extrabold text-slate-900">
-              Meet Me
-            </h2>
+        {/* Quick Meet Me Strip (Tagged Yes / Maybe / No) */}
+        <section className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
+            <span className="font-bold text-[#222222]">Meet Me - Do You Want to Meet?</span>
             <button
               type="button"
               onClick={() => onGoToTab('meet', 'play')}
-              className="text-[11px] font-semibold text-[#2563eb] hover:underline cursor-pointer"
+              className="text-[11px] font-normal text-[#0066cc] hover:underline cursor-pointer"
             >
-              Play Full Meet Me →
+              Play Full Meet Me »
             </button>
           </div>
 
           {currentMeetCard ? (
-            <div className="flex flex-col gap-3 p-3.5 sm:flex-row sm:items-center">
+            <div className="flex flex-col gap-3 p-2.5 sm:flex-row sm:items-center">
               <button
                 type="button"
                 onClick={() => onViewProfile(currentMeetCard.id)}
-                className="shrink-0 overflow-hidden rounded border border-slate-200 cursor-pointer"
+                className="shrink-0 overflow-hidden border border-[#cccccc] cursor-pointer"
               >
                 <Avatar
                   src={currentMeetCard.avatar}
                   name={currentMeetCard.name}
-                  className="h-32 w-full sm:h-24 sm:w-24"
+                  className="h-24 w-24 rounded-none"
                   online={isUserVisiblyOnline(currentMeetCard)}
                 />
               </button>
 
               <div className="min-w-0 flex-1 space-y-2">
                 <div>
-                  <p className="font-display text-base font-extrabold text-slate-900">
+                  <p className="text-[13px] font-bold text-[#222222]">
                     Want to meet{' '}
                     <button
                       type="button"
                       onClick={() => onViewProfile(currentMeetCard.id)}
-                      className="text-[#2563eb] hover:underline cursor-pointer"
+                      className="text-[#0066cc] hover:underline cursor-pointer"
                     >
-                      {currentMeetCard.name.split(' ')[0]}
+                      {currentMeetCard.name}
                     </button>
                     ?
                   </p>
-                  <p className="text-xs text-slate-500">
-                    {currentMeetCard.age} · {currentMeetCard.city} · {currentMeetCard.gender}
+                  <p className="text-[11px] text-[#666666]">
+                    {currentMeetCard.age} • {currentMeetCard.city}{' '}
+                    <span aria-hidden="true">
+                      {getCountryMeta(currentMeetCard.countryCode).flag}
+                    </span>{' '}
+                    • Heart Value:{' '}
+                    <CashDisplay
+                      value={currentMeetCard.petValue}
+                      className="font-bold text-[#2a8a00]"
+                    />
                   </p>
                 </div>
 
-                <div className="flex flex-wrap items-center gap-2">
+                <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => onSwipe(currentMeetCard.id, 'like')}
-                    className="rounded bg-[#e11d48] px-4 py-1.5 text-xs font-extrabold text-white shadow-2xs hover:bg-rose-700 cursor-pointer"
+                    className="rounded-[3px] border border-[#398439] bg-gradient-to-b from-[#5cb85c] to-[#449d44] px-5 py-1 text-[12px] font-bold text-white hover:from-[#449d44] hover:to-[#398439] cursor-pointer"
                   >
                     Yes
                   </button>
                   <button
                     type="button"
                     onClick={() => onSwipe(currentMeetCard.id, 'maybe')}
-                    className="rounded border border-blue-300 bg-blue-50 px-3.5 py-1.5 text-xs font-bold text-[#2563eb] hover:bg-blue-100 cursor-pointer"
+                    className="rounded-[3px] border border-[#d58512] bg-gradient-to-b from-[#f0ad4e] to-[#ec971f] px-4 py-1 text-[12px] font-bold text-white hover:from-[#ec971f] hover:to-[#d58512] cursor-pointer"
                   >
                     Maybe
                   </button>
                   <button
                     type="button"
                     onClick={() => onSwipe(currentMeetCard.id, 'pass')}
-                    className="rounded border border-slate-300 bg-white px-3.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                    className="rounded-[3px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-5 py-1 text-[12px] font-bold text-[#444444] hover:bg-[#e0e0e0] cursor-pointer"
                   >
                     No
                   </button>
                   <button
                     type="button"
                     onClick={() => onOpenSendLuv(currentMeetCard.id)}
-                    className="ml-auto rounded border border-rose-200 bg-rose-50 px-2.5 py-1.5 text-[11px] font-bold text-[#e11d48] hover:bg-rose-100 cursor-pointer"
+                    className="ml-auto rounded-[2px] border border-[#f5c6df] bg-[#fdf2f8] px-2.5 py-1 text-[11px] font-bold text-[#d62d66] hover:bg-rose-100 cursor-pointer"
                   >
                     💖 Send Luv
                   </button>
@@ -491,12 +496,12 @@ export function HomeDashboard({
               </div>
             </div>
           ) : (
-            <div className="px-4 py-5 text-center text-xs text-slate-500">
+            <div className="px-3 py-4 text-center text-[11px] text-[#666666]">
               You voted on everyone!{' '}
               <button
                 type="button"
                 onClick={() => onGoToTab('meet', 'play')}
-                className="font-semibold text-[#2563eb] hover:underline cursor-pointer"
+                className="font-bold text-[#0066cc] hover:underline cursor-pointer"
               >
                 Open Meet Me to reshuffle
               </button>
@@ -504,47 +509,48 @@ export function HomeDashboard({
           )}
         </section>
 
-        {/* Status Update Box */}
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white p-3.5 shadow-2xs">
-          <form onSubmit={handleStatusSubmit} className="flex items-center gap-2">
-            <Avatar
-              src={activeUser.avatar}
-              name={activeUser.name}
-              className="h-9 w-9 shrink-0 rounded border border-slate-200"
-            />
-            <input
-              type="text"
+        {/* Share an Update + Friend Activity Feed (Unified Tagged Box) */}
+        <section className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            Share an Update
+          </div>
+          <form
+            onSubmit={handleStatusSubmit}
+            className="border-b border-[#dddddd] bg-[#f9f9f9] p-2.5"
+          >
+            <textarea
               value={statusDraft}
               onChange={(e) => setStatusDraft(e.target.value)}
-              placeholder="What are you doing right now?"
-              className="min-w-0 flex-1 rounded border border-slate-300 bg-slate-50 px-3 py-2 text-xs text-slate-900 placeholder:text-slate-400 focus:border-[#2563eb] focus:bg-white focus:outline-none"
+              placeholder="What's on your mind?"
+              rows={2}
+              className="mb-1.5 w-full resize-none rounded-[2px] border border-[#bbbbbb] bg-white p-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
             />
-            <button
-              type="submit"
-              disabled={!statusDraft.trim()}
-              className={`shrink-0 rounded px-4 py-2 text-xs font-bold transition-colors ${
-                statusDraft.trim()
-                  ? 'bg-[#2563eb] text-white hover:bg-blue-700 cursor-pointer'
-                  : 'bg-slate-200 text-slate-400 cursor-not-allowed'
-              }`}
-            >
-              Share
-            </button>
+            <div className="flex items-center justify-between">
+              <span className="text-[11px] text-[#777777]">
+                Visible to Friends &amp; Followers
+              </span>
+              <button
+                type="submit"
+                disabled={!statusDraft.trim()}
+                className={`rounded-[2px] border px-4 py-1 text-[11px] font-bold ${
+                  statusDraft.trim()
+                    ? 'border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer'
+                    : 'border-[#cccccc] bg-[#e6e6e6] text-[#999999] cursor-not-allowed'
+                }`}
+              >
+                Share
+              </button>
+            </div>
           </form>
-        </section>
 
-        {/* Friend Updates / Activity Stream */}
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3.5 py-2">
-            <h2 className="font-display text-sm font-extrabold text-slate-900">
-              News Feed
-            </h2>
-            <span className="text-[11px] text-slate-500">
+          <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
+            <span className="font-bold text-[#222222]">Friend Activity Feed</span>
+            <span className="text-[11px] font-normal text-[#666666]">
               {sortedPosts.length} recent updates
             </span>
           </div>
 
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[#eeeeee]">
             {sortedPosts.map((post) => {
               const author = usersById[post.authorId];
               if (!author) return null;
@@ -556,45 +562,45 @@ export function HomeDashboard({
               return (
                 <article
                   key={post.id}
-                  className={`flex gap-3 p-3.5 ${
+                  className={`flex gap-2.5 p-2.5 ${
                     post.category === 'flirt' || post.category === 'luv' || post.category === 'badge'
-                      ? 'bg-rose-50/30'
+                      ? 'bg-[#fff8fb]'
                       : ''
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => onViewProfile(author.id)}
-                    className="shrink-0 cursor-pointer self-start"
+                    className="shrink-0 self-start cursor-pointer"
                   >
                     <Avatar
                       src={author.avatar}
                       name={author.name}
-                      className="h-10 w-10 rounded border border-slate-200"
+                      className="h-12 w-12 rounded-none border border-[#cccccc] bg-[#eeeeee]"
                       online={isUserVisiblyOnline(author)}
                     />
                   </button>
 
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs text-slate-500">
+                    <p className="text-[12px] text-[#555555]">
                       <button
                         type="button"
                         onClick={() => onViewProfile(author.id)}
-                        className="font-bold text-[#2563eb] hover:underline cursor-pointer"
+                        className="font-bold text-[#0066cc] hover:underline cursor-pointer"
                       >
                         {author.name}
                       </button>{' '}
-                      <span className="text-slate-400">
-                        · {author.city} · {formatRelativeTime(post.createdAt)}
+                      <span className="text-[11px] text-[#777777]">
+                        · {author.city}
                       </span>
                       {catLabel && (
-                        <span className="ml-1.5 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-bold text-[#e11d48]">
+                        <span className="ml-1.5 rounded-[2px] border border-[#f5c6df] bg-[#fdf2f8] px-1 py-0.5 text-[10px] font-bold text-[#d62d66]">
                           {catLabel}
                         </span>
                       )}
                     </p>
 
-                    <p className="mt-1 text-[13px] leading-relaxed text-slate-800">
+                    <p className="mt-1 text-[12px] leading-snug text-[#333333]">
                       {post.content}
                     </p>
 
@@ -602,23 +608,23 @@ export function HomeDashboard({
                       <img
                         src={post.image}
                         alt={`Update from ${author.name}`}
-                        className="mt-2 max-h-64 w-full rounded border border-slate-200 object-cover"
+                        className="mt-1.5 max-h-60 w-auto max-w-full border border-[#cccccc] object-cover"
                       />
                     )}
 
-                    {/* Inline Like & Comment Links */}
-                    <div className="mt-2 flex items-center gap-4 text-[11px] font-semibold">
+                    {/* Classic Tagged Inline Action Row */}
+                    <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[11px] text-[#666666]">
+                      <span>{formatRelativeTime(post.createdAt)}</span>
                       <button
                         type="button"
                         onClick={() => onToggleLike(post.id)}
-                        className={`inline-flex items-center gap-1 cursor-pointer ${
-                          liked ? 'text-[#e11d48]' : 'text-[#2563eb] hover:underline'
+                        className={`inline-flex items-center gap-1 hover:underline cursor-pointer ${
+                          liked ? 'font-bold text-[#d62d66]' : 'text-[#0066cc]'
                         }`}
                       >
-                        <Heart className={`h-3 w-3 ${liked ? 'fill-[#e11d48]' : ''}`} />
-                        {liked ? 'Liked' : 'Like'} ({post.likes.length})
+                        <Heart className={`h-3 w-3 ${liked ? 'fill-[#d62d66]' : ''}`} />
+                        {liked ? 'Luv’d' : 'Luv'} ({post.likes.length})
                       </button>
-
                       <button
                         type="button"
                         onClick={() =>
@@ -627,21 +633,30 @@ export function HomeDashboard({
                             [post.id]: !prev[post.id],
                           }))
                         }
-                        className="inline-flex items-center gap-1 text-[#2563eb] hover:underline cursor-pointer"
+                        className="inline-flex items-center gap-1 text-[#0066cc] hover:underline cursor-pointer"
                       >
                         <MessageSquare className="h-3 w-3" />
                         Comment{comments.length > 0 ? ` (${comments.length})` : ''}
                       </button>
+                      {author.id !== activeUser.id && (
+                        <button
+                          type="button"
+                          onClick={() => onViewProfile(author.id)}
+                          className="font-bold text-[#e67300] hover:underline cursor-pointer"
+                        >
+                          Buy Heart (<CashDisplay value={author.petValue} />)
+                        </button>
+                      )}
                     </div>
 
                     {/* Inline Comments Thread */}
                     {commentsExpanded && (
-                      <div className="mt-2.5 space-y-2 rounded border border-slate-100 bg-slate-50/90 p-2.5">
+                      <div className="mt-2 space-y-1.5 rounded-[2px] border border-[#e6e6e6] bg-[#f9f9f9] p-2">
                         {comments.map((c) => {
                           const cAuthor = usersById[c.authorId];
                           if (!cAuthor) return null;
                           return (
-                            <div key={c.id} className="flex items-start gap-2 text-xs">
+                            <div key={c.id} className="flex items-start gap-2 text-[11px]">
                               <button
                                 type="button"
                                 onClick={() => onViewProfile(cAuthor.id)}
@@ -650,21 +665,21 @@ export function HomeDashboard({
                                 <Avatar
                                   src={cAuthor.avatar}
                                   name={cAuthor.name}
-                                  className="h-6 w-6 rounded border border-slate-200"
+                                  className="h-6 w-6 rounded-none border border-[#cccccc]"
                                 />
                               </button>
                               <div className="min-w-0 flex-1">
-                                <p className="leading-snug text-slate-700">
+                                <p className="leading-snug text-[#333333]">
                                   <button
                                     type="button"
                                     onClick={() => onViewProfile(cAuthor.id)}
-                                    className="font-bold text-[#2563eb] hover:underline cursor-pointer"
+                                    className="font-bold text-[#0066cc] hover:underline cursor-pointer"
                                   >
                                     {cAuthor.name.split(' ')[0]}
                                   </button>{' '}
                                   {c.text}
                                 </p>
-                                <span className="text-[10px] text-slate-400">
+                                <span className="text-[10px] text-[#888888]">
                                   {formatRelativeTime(c.createdAt)}
                                 </span>
                               </div>
@@ -687,11 +702,11 @@ export function HomeDashboard({
                                 }))
                               }
                               placeholder="Write a comment..."
-                              className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-900 focus:border-[#2563eb] focus:outline-none"
+                              className="min-w-0 flex-1 rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1 text-[11px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
                             />
                             <button
                               type="submit"
-                              className="shrink-0 rounded bg-[#2563eb] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-700 cursor-pointer"
+                              className="shrink-0 rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-2.5 py-1 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
                             >
                               Post
                             </button>
@@ -707,26 +722,110 @@ export function HomeDashboard({
         </section>
       </div>
 
-      {/* RIGHT SIDEBAR (280px) */}
+      {/* RIGHT SIDEBAR: MATCHES, VIEWERS, COUNTRY TOP 3 & PETS SUMMARY */}
       <aside className="space-y-3">
-        {/* Who Viewed Me (2x3 Grid) */}
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
-            <h2 className="font-display text-xs font-extrabold text-slate-900">
-              Who Viewed Me
-            </h2>
-            <span className="text-[11px] font-bold text-slate-500 tabular-nums">
+        {/* New Meet Me Matches */}
+        <section className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            New Meet Me Matches
+          </div>
+          <div className="p-2.5">
+            {mutualMatches.length === 0 ? (
+              <p className="py-2 text-center text-[11px] text-[#777777]">
+                Vote Yes in Meet Me to unlock matches!
+              </p>
+            ) : (
+              <div className="divide-y divide-[#eeeeee]">
+                {mutualMatches.slice(0, 3).map((match) => (
+                  <div key={match.id} className="flex items-center gap-2 py-1.5 first:pt-0 last:pb-0 text-[11px]">
+                    <button
+                      type="button"
+                      onClick={() => onViewProfile(match.id)}
+                      className="shrink-0 cursor-pointer"
+                    >
+                      <Avatar
+                        src={match.avatar}
+                        name={match.name}
+                        className="h-9 w-9 rounded-none border border-[#cccccc]"
+                      />
+                    </button>
+                    <div className="min-w-0 leading-snug">
+                      <p className="truncate">
+                        <button
+                          type="button"
+                          onClick={() => onViewProfile(match.id)}
+                          className="font-bold text-[#0066cc] hover:underline cursor-pointer"
+                        >
+                          {match.name}
+                        </button>{' '}
+                        matched!
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onOpenChat(match.id)}
+                        className="text-[#0066cc] hover:underline cursor-pointer"
+                      >
+                        Send Message »
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        </section>
+
+        {/* Country Top 3 Hearts */}
+        <section className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            <span aria-hidden="true">{activeCountry.flag}</span> {activeCountry.name} Top 3 Hearts
+          </div>
+          <div className="p-2.5 text-[11px] leading-7">
+            {top3Country.map((entry, idx) => (
+              <div key={entry.userId} className="flex items-center justify-between gap-2">
+                <span className="truncate">
+                  <strong className="mr-1">#{idx + 1}</strong>
+                  <button
+                    type="button"
+                    onClick={() => onViewProfile(entry.userId)}
+                    className="font-bold text-[#0066cc] hover:underline cursor-pointer"
+                  >
+                    {entry.username}
+                  </button>
+                </span>
+                <CashDisplay
+                  value={entry.playerValue}
+                  className="shrink-0 font-bold text-[#2a8a00]"
+                />
+              </div>
+            ))}
+            <div className="mt-1.5 border-t border-[#eeeeee] pt-1.5 text-right">
+              <button
+                type="button"
+                onClick={() => onGoToTab('pets', 'leaderboards')}
+                className="font-bold text-[#0066cc] hover:underline cursor-pointer"
+              >
+                View Top 10,000 »
+              </button>
+            </div>
+          </div>
+        </section>
+
+        {/* Who Viewed Me (3x2 grid) */}
+        <section className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            <span>Who Viewed Me</span>
+            <span className="text-[11px] font-normal text-[#666666] tabular-nums">
               {myVisits.length}
             </span>
           </div>
-
-          <div className="p-3">
+          <div className="p-2.5">
             {viewerThumbnails.length === 0 ? (
-              <p className="py-4 text-center text-xs text-slate-500">
-                No visitors yet — switch accounts to test!
+              <p className="py-3 text-center text-[11px] text-[#777777]">
+                No visitors yet.
               </p>
             ) : (
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-3 gap-1.5">
                 {viewerThumbnails.map(({ visit, user }) => (
                   <button
                     key={visit.id}
@@ -735,118 +834,70 @@ export function HomeDashboard({
                     className="group text-center cursor-pointer"
                     title={`${user.name} (${formatRelativeTime(visit.visitedAt)})`}
                   >
-                    <div className="overflow-hidden rounded border border-slate-200">
+                    <div className="overflow-hidden border border-[#cccccc]">
                       <Avatar
                         src={user.avatar}
                         name={user.name}
-                        className="aspect-square w-full"
+                        className="aspect-square w-full rounded-none"
                         online={isUserVisiblyOnline(user)}
-                        imgClassName="object-cover object-top transition-transform group-hover:scale-105"
+                        imgClassName="object-cover object-top"
                       />
                     </div>
-                    <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-700 group-hover:text-[#2563eb]">
+                    <p className="mt-0.5 truncate text-[10px] text-[#0066cc] group-hover:underline">
                       {user.name.split(' ')[0]}
                     </p>
                   </button>
                 ))}
               </div>
             )}
-
             <button
               type="button"
               onClick={() => onGoToTab('home', 'viewed')}
-              className="mt-2.5 block w-full border-t border-slate-100 pt-2 text-right text-[11px] font-semibold text-[#2563eb] hover:underline cursor-pointer"
+              className="mt-2 block w-full border-t border-[#eeeeee] pt-1.5 text-right text-[11px] font-bold text-[#0066cc] hover:underline cursor-pointer"
             >
-              See all {myVisits.length} viewers →
+              See all {myVisits.length} viewers »
             </button>
           </div>
         </section>
 
-        {/* New People Online (2x3 Grid) */}
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
-            <h2 className="font-display text-xs font-extrabold text-slate-900">
-              New People Online
-            </h2>
-            <button
-              type="button"
-              onClick={() => onGoToTab('browse', 'online')}
-              className="text-[11px] font-semibold text-[#2563eb] hover:underline cursor-pointer"
-            >
-              See All
-            </button>
-          </div>
-          <div className="grid grid-cols-3 gap-2 p-3">
-            {onlineGrid.map((member) => (
-              <button
-                key={member.id}
-                type="button"
-                onClick={() => onViewProfile(member.id)}
-                className="group text-center cursor-pointer"
-              >
-                <div className="relative overflow-hidden rounded border border-slate-200">
-                  <Avatar
-                    src={member.avatar}
-                    name={member.name}
-                    className="aspect-square w-full"
-                    imgClassName="object-cover object-top transition-transform group-hover:scale-105"
-                  />
-                  {isUserVisiblyOnline(member) && (
-                    <span
-                      aria-label="Online"
-                      className="absolute bottom-1 right-1 h-2.5 w-2.5 rounded-full bg-emerald-500 ring-2 ring-white"
-                    />
-                  )}
-                </div>
-                <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-700 group-hover:text-[#e11d48]">
-                  {member.name.split(' ')[0]}
-                </p>
-              </button>
-            ))}
-          </div>
-        </section>
-
-        {/* My Pets Summary Box */}
-        <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3 py-2">
-            <h2 className="inline-flex items-center gap-1 font-display text-xs font-extrabold text-slate-900">
-              <PawPrint className="h-3.5 w-3.5 text-[#e11d48]" />
-              My Pets Summary
-            </h2>
+        {/* My Hearts Summary */}
+        <section className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            <span>My Hearts Summary</span>
             <TierBadge value={activeUser.petValue} compact />
           </div>
-
-          <div className="space-y-2 p-3 text-xs">
-            <div className="flex items-center justify-between">
-              <span className="text-slate-600">Pet Cash</span>
-              <CashDisplay value={activeUser.petCash} className="font-bold text-emerald-700" />
+          <div className="p-2.5 divide-y divide-dotted divide-[#e0e0e0]">
+            <div className="flex items-center justify-between py-1">
+              <span className="text-[#555555]">Cash:</span>
+              <CashDisplay value={activeUser.petCash} className="font-bold text-[#2a8a00]" />
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-600">Total Assets</span>
-              <CashDisplay value={assetStats.totalAssets} className="font-bold text-slate-900" />
+            <div className="flex items-center justify-between py-1">
+              <span className="text-[#555555]">Total Assets:</span>
+              <CashDisplay value={assetStats.totalAssets} className="font-bold text-[#111111]" />
             </div>
-            <div className="flex items-center justify-between">
-              <span className="text-slate-600">Current Owner</span>
+            <div className="flex items-center justify-between py-1">
+              <span className="text-[#555555]">Owner:</span>
               {owner ? (
                 <button
                   type="button"
                   onClick={() => onViewProfile(owner.id)}
-                  className="font-bold text-[#2563eb] hover:underline cursor-pointer"
+                  className="font-bold text-[#0066cc] hover:underline cursor-pointer"
                 >
                   {owner.name.split(' ')[0]}
                 </button>
               ) : (
-                <span className="font-semibold text-emerald-700">Unowned</span>
+                <span className="font-bold text-[#2a8a00]">Free Agent</span>
               )}
             </div>
-
-            <button
-              type="button"
-              onClick={() => onGoToTab('pets', 'buy-pets')}
-              className="mt-2 block w-full rounded bg-emerald-600 py-1.5 text-center text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
-            >
-              Play Pets →
-            </button>
+            <div className="pt-2">
+              <button
+                type="button"
+                onClick={() => onGoToTab('pets', 'buy-pets')}
+                className="w-full rounded-[2px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] py-1 text-[11px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
+              >
+                Play Hearts Game »
+              </button>
+            </div>
           </div>
         </section>
       </aside>

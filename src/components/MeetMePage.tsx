@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
-import { Heart, MessageCircle, RotateCcw, X } from 'lucide-react';
+import { RotateCcw, X } from 'lucide-react';
 import type { SwipeChoice, SwipeHistoryEntry, UserProfile } from '../types';
-import { formatCash, isUserVisiblyOnline } from '../utils/storage';
+import { getCountryMeta } from '../utils/leaderboards';
+import { isUserVisiblyOnline } from '../utils/storage';
 import { Avatar } from './Avatar';
+import { CashDisplay } from './CashDisplay';
 
 interface MeetMePageProps {
   users: UserProfile[];
@@ -22,9 +24,9 @@ interface MeetMePageProps {
 }
 
 const CHOICE_BADGE: Record<SwipeChoice, { label: string; className: string }> = {
-  like: { label: 'YES', className: 'bg-[#e11d48] text-white' },
-  maybe: { label: 'MAYBE', className: 'bg-[#2563eb] text-white' },
-  pass: { label: 'NO', className: 'bg-slate-700 text-white' },
+  like: { label: 'YES', className: 'bg-[#449d44] text-white' },
+  maybe: { label: 'MAYBE', className: 'bg-[#ec971f] text-white' },
+  pass: { label: 'NO', className: 'bg-[#666666] text-white' },
 };
 
 export function MeetMePage({
@@ -50,7 +52,6 @@ export function MeetMePage({
   );
   const current = deck[0] ?? null;
 
-  // Last 5 voted members for the classic Tagged filmstrip
   const recentVotes = swipeHistory
     .slice(0, 5)
     .map((entry) => ({ entry, user: usersById[entry.targetId] }))
@@ -95,22 +96,20 @@ export function MeetMePage({
       : 'animate-card-in';
 
   return (
-    <section className="space-y-4">
-      {/* Top Classic Filmstrip Bar: Last 5 Voted */}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white px-4 py-3 shadow-2xs">
-        <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-          <h2 className="text-xs font-extrabold uppercase tracking-wide text-slate-600">
-            Recent Votes (Last 5)
-          </h2>
-          <span className="text-[11px] font-medium text-slate-500 tabular-nums">
+    <section className="space-y-3 text-[12px] text-[#333333]">
+      {/* Recent Votes Filmstrip */}
+      <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+        <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
+          <span className="font-bold text-[#222222]">Recent Votes (Last 5)</span>
+          <span className="text-[11px] font-normal text-[#666666] tabular-nums">
             {deck.length} remaining in deck
           </span>
         </div>
 
-        <div className="flex items-center gap-3 overflow-x-auto pb-1">
+        <div className="flex items-center gap-2.5 overflow-x-auto p-2.5">
           {recentVotes.length === 0 ? (
-            <p className="text-xs text-slate-400 py-2">
-              Vote YES, MAYBE, or NO below to build your recent filmstrip.
+            <p className="py-1 text-[11px] text-[#777777]">
+              Vote Yes, Maybe, or No below to build your recent filmstrip.
             </p>
           ) : (
             recentVotes.map(({ entry, user }) => {
@@ -120,21 +119,21 @@ export function MeetMePage({
                   key={`${entry.targetId}-${entry.votedAt}`}
                   type="button"
                   onClick={() => onViewProfile(user.id)}
-                  className="group relative shrink-0 w-18 text-center cursor-pointer"
+                  className="group relative shrink-0 w-16 text-center cursor-pointer"
                 >
-                  <div className="relative overflow-hidden rounded-md border border-slate-200 bg-slate-100">
+                  <div className="relative overflow-hidden border border-[#cccccc] bg-[#eeeeee]">
                     <Avatar
                       src={user.avatar}
                       name={user.name}
-                      className="h-16 w-16 mx-auto"
+                      className="h-16 w-16 rounded-none"
                     />
                     <span
-                      className={`absolute inset-x-0 bottom-0 py-0.5 text-[9px] font-extrabold tracking-wide ${badge.className}`}
+                      className={`absolute inset-x-0 bottom-0 py-0.5 text-[9px] font-bold tracking-wide ${badge.className}`}
                     >
                       {badge.label}
                     </span>
                   </div>
-                  <p className="mt-1 truncate text-[10px] font-semibold text-slate-700 group-hover:text-[#2563eb]">
+                  <p className="mt-0.5 truncate text-[10px] text-[#0066cc] group-hover:underline">
                     {user.name.split(' ')[0]}
                   </p>
                 </button>
@@ -148,166 +147,165 @@ export function MeetMePage({
       {latestMatchUser && (
         <div
           role="alert"
-          className="animate-match-banner flex flex-wrap items-center justify-between gap-3 rounded-lg bg-gradient-to-r from-[#e11d48] to-[#2563eb] p-4 text-white shadow-md"
+          className="animate-match-banner flex flex-wrap items-center justify-between gap-2 rounded-[3px] border border-[#e11d48] bg-gradient-to-r from-[#e11d48] to-[#fb7185] px-3 py-2.5 text-white"
         >
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5">
             <div className="flex -space-x-2">
-              <Avatar src={activeUser.avatar} name={activeUser.name} className="h-11 w-11 rounded-full ring-2 ring-white" />
-              <Avatar src={latestMatchUser.avatar} name={latestMatchUser.name} className="h-11 w-11 rounded-full ring-2 ring-white" />
+              <Avatar src={activeUser.avatar} name={activeUser.name} className="h-9 w-9 rounded-full ring-2 ring-white" />
+              <Avatar src={latestMatchUser.avatar} name={latestMatchUser.name} className="h-9 w-9 rounded-full ring-2 ring-white" />
             </div>
             <div>
-              <p className="font-display text-base font-extrabold leading-tight">
+              <p className="text-[13px] font-bold leading-tight">
                 💖 It&apos;s a Mutual Match!
               </p>
-              <p className="text-xs text-white/90">
-                You and {latestMatchUser.name} both said YES!
+              <p className="text-[11px] text-white/95">
+                You and {latestMatchUser.name} both said Yes!
               </p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => onOpenChat(latestMatchUser.id)}
-              className="inline-flex items-center gap-1 rounded bg-white px-3.5 py-1.5 text-xs font-bold text-[#e11d48] hover:bg-rose-50 cursor-pointer"
+              className="rounded-[2px] border border-white/60 bg-white px-3 py-1 text-[11px] font-bold text-[#e11d48] hover:bg-rose-50 cursor-pointer"
             >
-              <MessageCircle className="h-3.5 w-3.5" />
               Send Message
             </button>
             <button
               type="button"
               onClick={onDismissMatchBanner}
               aria-label="Dismiss match banner"
-              className="flex h-7 w-7 items-center justify-center rounded-full bg-white/20 text-white hover:bg-white/30 cursor-pointer"
+              className="rounded-[2px] p-1 text-white hover:bg-white/20 cursor-pointer"
             >
-              <X className="h-4 w-4" />
+              <X className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
       )}
 
-      {/* Main 2-Column Layout: Large Centered Card | Right Mutual Matches Sidebar */}
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_280px] items-start">
-        {/* Center Voting Stage */}
-        <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-6 shadow-2xs">
-          {current ? (
-            <div className="mx-auto max-w-md space-y-4">
-              {/* Header Question */}
-              <div className="text-center">
-                <h1 className="font-display text-xl sm:text-2xl font-extrabold text-slate-900">
-                  Want to meet{' '}
-                  <button
-                    type="button"
-                    onClick={() => onViewProfile(current.id)}
-                    className="text-[#2563eb] hover:underline cursor-pointer"
-                  >
-                    {current.name}
-                  </button>
-                  ?
-                </h1>
-                <p className="text-xs text-slate-500">
-                  {current.age} · {current.gender} · {current.city}
-                </p>
-              </div>
+      {/* Main 2-Column Layout: Meet Me Stage | Mutual Matches Sidebar */}
+      <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_240px] items-start">
+        <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
+            <span className="font-bold text-[#222222]">
+              Meet Me - Do You Want to Meet?
+            </span>
+            <span className="text-[11px] font-normal text-[#666666]">
+              Keys: ← No · ↑ Maybe · → Yes
+            </span>
+          </div>
 
-              {/* Big YES / MAYBE / NO Bar */}
-              <div className="grid grid-cols-3 gap-2">
+          {current ? (
+            <div className="p-4 text-center">
+              {/* Classic Tagged Yes / Maybe / No Buttons */}
+              <div className="mb-3 flex items-center justify-center gap-2.5">
                 <button
                   type="button"
                   onClick={() => triggerSwipe('like')}
-                  className="rounded-md bg-[#e11d48] py-2.5 text-sm font-extrabold tracking-wide text-white shadow-sm hover:bg-rose-700 active:scale-[0.98] cursor-pointer"
+                  className="rounded-[3px] border border-[#398439] bg-gradient-to-b from-[#5cb85c] to-[#449d44] px-7 py-2 text-[14px] font-bold text-white hover:from-[#449d44] hover:to-[#398439] active:scale-[0.98] cursor-pointer"
                 >
-                  YES
+                  Yes
                 </button>
                 <button
                   type="button"
                   onClick={() => triggerSwipe('maybe')}
-                  className="rounded-md border border-blue-300 bg-blue-50 py-2.5 text-sm font-extrabold tracking-wide text-[#2563eb] hover:bg-blue-100 active:scale-[0.98] cursor-pointer"
+                  className="rounded-[3px] border border-[#d58512] bg-gradient-to-b from-[#f0ad4e] to-[#ec971f] px-5 py-2 text-[14px] font-bold text-white hover:from-[#ec971f] hover:to-[#d58512] active:scale-[0.98] cursor-pointer"
                 >
-                  MAYBE
+                  Maybe
                 </button>
                 <button
                   type="button"
                   onClick={() => triggerSwipe('pass')}
-                  className="rounded-md border border-slate-300 bg-slate-100 py-2.5 text-sm font-extrabold tracking-wide text-slate-700 hover:bg-slate-200 active:scale-[0.98] cursor-pointer"
+                  className="rounded-[3px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-7 py-2 text-[14px] font-bold text-[#444444] hover:bg-[#e0e0e0] active:scale-[0.98] cursor-pointer"
                 >
-                  NO
+                  No
                 </button>
               </div>
 
-              {/* Large Centered Photo Card */}
-              <article
+              {/* Square Bordered Photo */}
+              <div
                 key={current.id}
-                className={`relative overflow-hidden rounded-lg border border-slate-200 bg-slate-100 shadow-md ${animClass}`}
+                className={`relative mx-auto mb-2.5 w-full max-w-[340px] aspect-square overflow-hidden border-2 border-[#cccccc] bg-[#eeeeee] ${animClass}`}
               >
                 <button
                   type="button"
                   onClick={() => onViewProfile(current.id)}
-                  className="relative block aspect-[4/5] w-full text-left cursor-pointer"
+                  className="block h-full w-full cursor-pointer"
                 >
                   <Avatar
                     src={current.avatar}
                     name={current.name}
-                    className="h-full w-full"
+                    className="h-full w-full rounded-none"
                     imgClassName="object-cover object-top"
                     showGifBadge
-                    gifBadgeClassName="bottom-3 right-3"
+                    gifBadgeClassName="bottom-2 left-2"
                   />
-                  <div className="pointer-events-none absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-black/85 via-black/40 to-transparent" />
-
-                  {isUserVisiblyOnline(current) && (
-                    <span className="absolute left-3 top-3 inline-flex items-center gap-1 rounded bg-white/95 px-2 py-0.5 text-[11px] font-bold text-emerald-700 shadow-xs">
-                      <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                      Online
-                    </span>
-                  )}
-
-                  <div className="absolute right-3 top-3 flex flex-col items-end gap-1">
-                    <span className="rounded bg-black/60 px-2 py-0.5 text-[11px] font-bold text-emerald-300 tabular-nums">
-                      🐾 {formatCash(current.petValue)}
-                    </span>
-                    <span className="rounded bg-rose-600/90 px-2 py-0.5 text-[11px] font-bold text-white tabular-nums">
-                      💖 {getUserLuvCount(current.id)}
-                    </span>
-                  </div>
-
-                  <div className="absolute inset-x-4 bottom-3 text-white">
-                    <p className="line-clamp-2 text-xs leading-relaxed text-white/95">
-                      {current.bio}
-                    </p>
-                  </div>
                 </button>
-              </article>
 
-              {/* Quick Send Luv + Keyboard Hint */}
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                <button
-                  type="button"
-                  onClick={() => onOpenSendLuv(current.id)}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-3 py-1.5 font-bold text-[#e11d48] hover:bg-rose-100 cursor-pointer"
-                >
-                  <span aria-hidden="true">💖</span>
-                  Send Luv to {current.name.split(' ')[0]}
-                </button>
-                <span className="text-[11px] text-slate-400">
-                  Keys: ← No · ↑ Maybe · → Yes
+                {isUserVisiblyOnline(current) && (
+                  <span className="absolute right-2 bottom-2 inline-flex items-center gap-1 rounded-[2px] border border-white/80 bg-[#2ecc71] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                    Online
+                  </span>
+                )}
+
+                <span className="pointer-events-none absolute right-2 top-2 rounded-[2px] bg-rose-600/90 px-1.5 py-0.5 text-[10px] font-bold text-white tabular-nums">
+                  💖 {getUserLuvCount(current.id)}
                 </span>
+              </div>
+
+              {/* Member Info Line */}
+              <div className="space-y-1">
+                <p className="text-[14px]">
+                  <button
+                    type="button"
+                    onClick={() => onViewProfile(current.id)}
+                    className="font-bold text-[#0066cc] hover:underline cursor-pointer"
+                  >
+                    {current.name}
+                  </button>
+                  <span className="text-[#444444]">
+                    , {current.age} • {current.city},{' '}
+                    {getCountryMeta(current.countryCode).name}{' '}
+                    <span aria-hidden="true">
+                      {getCountryMeta(current.countryCode).flag}
+                    </span>
+                  </span>
+                </p>
+
+                <p className="text-[12px] font-bold text-[#2a8a00]">
+                  Heart Value: <CashDisplay value={current.petValue} />
+                </p>
+
+                {current.bio && (
+                  <p className="mx-auto max-w-[360px] text-[11px] text-[#666666] line-clamp-2">
+                    {current.bio}
+                  </p>
+                )}
+
+                <div className="pt-2">
+                  <button
+                    type="button"
+                    onClick={() => onOpenSendLuv(current.id)}
+                    className="rounded-[2px] border border-[#f5c6df] bg-[#fdf2f8] px-3 py-1 text-[11px] font-bold text-[#d62d66] hover:bg-rose-100 cursor-pointer"
+                  >
+                    💖 Send Luv to {current.name.split(' ')[0]}
+                  </button>
+                </div>
               </div>
             </div>
           ) : (
-            <div className="py-16 text-center">
-              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-rose-50 text-2xl">
-                💖
-              </div>
-              <h2 className="mt-3 font-display text-xl font-bold text-slate-900">
+            <div className="py-14 text-center">
+              <p className="text-2xl" aria-hidden="true">💖</p>
+              <h2 className="mt-2 text-[14px] font-bold text-[#222222]">
                 You&apos;ve voted on everyone!
               </h2>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
+              <p className="mx-auto mt-1 max-w-xs text-[11px] text-[#777777]">
                 Check your Mutual Matches on the right or reshuffle to play another round.
               </p>
               <button
                 type="button"
                 onClick={onResetDeck}
-                className="mt-5 inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
+                className="mt-4 inline-flex items-center gap-1.5 rounded-[2px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] px-4 py-1.5 text-[11px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
               >
                 <RotateCcw className="h-3.5 w-3.5" />
                 Reshuffle Meet Me Deck
@@ -316,54 +314,53 @@ export function MeetMePage({
           )}
         </div>
 
-        {/* Right Sidebar: Mutual Matches List */}
-        <aside className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-          <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-3.5 py-2.5">
-            <h2 className="inline-flex items-center gap-1.5 font-display text-xs font-extrabold text-slate-900">
-              <Heart className="h-3.5 w-3.5 fill-[#e11d48] text-[#e11d48]" />
-              Mutual Matches ({mutualMatchUsers.length})
-            </h2>
+        {/* Right Sidebar: Mutual Matches */}
+        <aside className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            New Meet Me Matches ({mutualMatchUsers.length})
           </div>
-
           {mutualMatchUsers.length === 0 ? (
-            <div className="p-5 text-center text-xs text-slate-500">
-              No mutual matches yet. Click <strong>YES</strong> on profiles to match!
+            <div className="p-4 text-center text-[11px] text-[#777777]">
+              No mutual matches yet. Click <strong>Yes</strong> on profiles to match!
             </div>
           ) : (
-            <div className="divide-y divide-slate-100">
+            <div className="divide-y divide-[#eeeeee] p-2">
               {mutualMatchUsers.map((match) => (
                 <div
                   key={match.id}
-                  className="flex items-center justify-between gap-2 px-3 py-2.5 hover:bg-slate-50"
+                  className="flex items-center gap-2 py-2 first:pt-0 last:pb-0 text-[11px]"
                 >
                   <button
                     type="button"
                     onClick={() => onViewProfile(match.id)}
-                    className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
+                    className="shrink-0 cursor-pointer"
                   >
                     <Avatar
                       src={match.avatar}
                       name={match.name}
-                      className="h-10 w-10 rounded border border-slate-200"
+                      className="h-9 w-9 rounded-none border border-[#cccccc]"
                       online={isUserVisiblyOnline(match)}
                     />
-                    <div className="min-w-0">
-                      <p className="truncate text-xs font-bold text-[#2563eb] hover:underline">
-                        {match.name}
-                      </p>
-                      <p className="truncate text-[10px] text-slate-500">
-                        {match.age} · {match.city}
-                      </p>
-                    </div>
                   </button>
-
-                  <button
-                    type="button"
-                    onClick={() => onOpenChat(match.id)}
-                    className="shrink-0 rounded bg-[#2563eb] px-2 py-1 text-[10px] font-bold text-white hover:bg-blue-700 cursor-pointer"
-                  >
-                    Chat
-                  </button>
+                  <div className="min-w-0 flex-1 leading-snug">
+                    <button
+                      type="button"
+                      onClick={() => onViewProfile(match.id)}
+                      className="block truncate font-bold text-[#0066cc] hover:underline cursor-pointer"
+                    >
+                      {match.name}
+                    </button>
+                    <p className="text-[10px] text-[#777777]">
+                      {match.age} • {match.city}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onOpenChat(match.id)}
+                      className="font-bold text-[#0066cc] hover:underline cursor-pointer"
+                    >
+                      Send Message »
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

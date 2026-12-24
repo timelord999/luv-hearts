@@ -22,6 +22,7 @@ import type {
   UserProfile,
 } from '../types';
 import type { AnimatedAvatarPreset } from '../utils/animatedPresets';
+import { COUNTRY_OPTIONS, getCountryMeta, getPlayerRanking } from '../utils/leaderboards';
 import { buildSkinStyles } from '../utils/profileSkins';
 import {
   formatCash,
@@ -34,12 +35,14 @@ import { AnimatedGifPicker } from './AnimatedGifPicker';
 import { Avatar } from './Avatar';
 import { BadgeStrip } from './BadgeStrip';
 import { CashDisplay } from './CashDisplay';
+import { ProfileRankBadge } from './ProfileRankBadge';
 import { ProfileSkinDesigner } from './ProfileSkinDesigner';
 import { TierBadge } from './TierBadge';
 
 interface MyProfilePageProps {
   activeSubTab?: ProfileSubTab;
   activeUser: UserProfile;
+  allUsers: UserProfile[];
   usersById: Record<string, UserProfile>;
   achievements: AchievementProgress[];
   blockedUserIds: string[];
@@ -52,6 +55,7 @@ interface MyProfilePageProps {
 export function MyProfilePage({
   activeSubTab,
   activeUser,
+  allUsers,
   usersById,
   achievements,
   blockedUserIds,
@@ -64,6 +68,7 @@ export function MyProfilePage({
   const [age, setAge] = useState(String(activeUser.age));
   const [gender, setGender] = useState<Gender>(activeUser.gender);
   const [city, setCity] = useState(activeUser.city);
+  const [countryCode, setCountryCode] = useState((activeUser.countryCode || 'GB').toUpperCase());
   const [bio, setBio] = useState(activeUser.bio);
   const [relationshipStatus, setRelationshipStatus] = useState<
     NonNullable<UserProfile['relationshipStatus']>
@@ -93,6 +98,7 @@ export function MyProfilePage({
     setAge(String(activeUser.age));
     setGender(activeUser.gender);
     setCity(activeUser.city);
+    setCountryCode((activeUser.countryCode || 'GB').toUpperCase());
     setBio(activeUser.bio);
     setRelationshipStatus(activeUser.relationshipStatus ?? 'Single');
     setLookingFor(activeUser.lookingFor ?? 'Dating, New Friends & Fun');
@@ -102,6 +108,7 @@ export function MyProfilePage({
     activeUser.age,
     activeUser.gender,
     activeUser.city,
+    activeUser.countryCode,
     activeUser.bio,
     activeUser.relationshipStatus,
     activeUser.lookingFor,
@@ -122,6 +129,8 @@ export function MyProfilePage({
   }, [activeSubTab]);
 
   const owner = activeUser.ownerId ? usersById[activeUser.ownerId] : null;
+  const activeRanking = getPlayerRanking(activeUser.id, allUsers);
+  const previewCountry = getCountryMeta(countryCode);
   const { preset: skinPreset, wrapperStyle: skinWrapperStyle } = buildSkinStyles(
     activeUser.profileSkin
   );
@@ -247,6 +256,7 @@ export function MyProfilePage({
       age: parsedAge,
       gender,
       city: trimmedCity,
+      countryCode,
       bio: bio.trim(),
       relationshipStatus,
       lookingFor: lookingFor.trim(),
@@ -290,12 +300,15 @@ export function MyProfilePage({
                     {name || activeUser.name}, <span className="tabular-nums">{age || activeUser.age}</span>
                   </h2>
                   <p className="text-xs text-white/90">
-                    {city || activeUser.city} · {gender}
+                    {previewCountry.flag} {city || activeUser.city}, {previewCountry.code} · {gender}
                   </p>
                 </div>
               </div>
 
               <div className="space-y-3 p-4">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <ProfileRankBadge ranking={activeRanking} compact />
+                </div>
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                   <span className="inline-flex items-center gap-1.5">
                     <span>Pet Value:</span>
@@ -395,7 +408,7 @@ export function MyProfilePage({
               </div>
             </div>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid gap-4 sm:grid-cols-3">
               <div>
                 <label className="mb-1 block text-xs font-semibold text-slate-700">
                   Gender
@@ -421,6 +434,22 @@ export function MyProfilePage({
                   onChange={(e) => setCity(e.target.value)}
                   className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-rose-100"
                 />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-semibold text-slate-700">
+                  Country (Rankings)
+                </label>
+                <select
+                  value={countryCode}
+                  onChange={(e) => setCountryCode(e.target.value)}
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-rose-100"
+                >
+                  {COUNTRY_OPTIONS.map((c) => (
+                    <option key={c.code} value={c.code}>
+                      {c.flag} {c.name}
+                    </option>
+                  ))}
+                </select>
               </div>
             </div>
 

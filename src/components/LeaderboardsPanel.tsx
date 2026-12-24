@@ -8,6 +8,7 @@ import { Avatar } from './Avatar';
 import { CashDisplay } from './CashDisplay';
 import { PetActionButtons } from './PetActionButtons';
 import { TierBadge } from './TierBadge';
+import { TopRankingsWidget } from './TopRankingsWidget';
 
 interface LeaderboardsPanelProps {
   state: AppState;
@@ -203,6 +204,17 @@ export function LeaderboardsPanel({
 
   return (
     <div className="space-y-5">
+      {/* Global & Country Top 10,000 Liquidity-Verified Rankings */}
+      <TopRankingsWidget
+        allUsers={state.users}
+        usersById={usersById}
+        activeUser={activeUser}
+        friendRequests={state.friendRequests}
+        onViewProfile={onViewProfile}
+        onBuyPet={onBuyPet}
+        onBuyAgainPet={onBuyAgainPet}
+      />
+
       {/* Category Switcher */}
       <div className="flex flex-col gap-3 rounded-xl border border-slate-200 bg-white p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
         <div>

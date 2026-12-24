@@ -1,11 +1,13 @@
-import type { CSSProperties, ReactNode } from 'react';
-import { PawPrint, UserCheck } from 'lucide-react';
+import { useState, type CSSProperties, type ReactNode } from 'react';
+import { Heart, MessageCircle, PawPrint, Star, UserCheck, X } from 'lucide-react';
 import type { UserProfile } from '../types';
-import { getUserAssetStats } from '../utils/currency';
+import { formatShortCash, getUserAssetStats } from '../utils/currency';
+import { getPlayerRanking } from '../utils/leaderboards';
 import { isUserVisiblyOnline } from '../utils/storage';
 import { Avatar } from './Avatar';
 import { CashDisplay } from './CashDisplay';
 import { PetActionButtons } from './PetActionButtons';
+import { ProfileRankBadge } from './ProfileRankBadge';
 import { TierBadge } from './TierBadge';
 
 interface PetsStatsPanelProps {
@@ -14,6 +16,7 @@ interface PetsStatsPanelProps {
   usersById: Record<string, UserProfile>;
   activeUser: UserProfile;
   wishListIds: string[];
+  wishLists?: Record<string, string[]>;
   title?: string;
   headerRight?: ReactNode;
   showOwnedList?: boolean;
@@ -27,6 +30,11 @@ interface PetsStatsPanelProps {
   renderEmptyOwnedAction?: () => ReactNode;
   renderExtraPetRowActions?: (pet: UserProfile) => ReactNode;
   renderPetSubRow?: (pet: UserProfile) => ReactNode;
+  wishersOpen?: boolean;
+  onToggleWishers?: () => void;
+  onOpenWishersTab?: () => void;
+  onOpenSendLuv?: (userId: string) => void;
+  onOpenChat?: (userId: string) => void;
   onViewProfile: (userId: string) => void;
   onBuyPet: (userId: string) => void;
   onBuyAgainPet: (userId: string) => void;
@@ -39,6 +47,7 @@ export function PetsStatsPanel({
   usersById,
   activeUser,
   wishListIds,
+  wishLists,
   title,
   headerRight,
   showOwnedList = true,
@@ -52,17 +61,43 @@ export function PetsStatsPanel({
   renderEmptyOwnedAction,
   renderExtraPetRowActions,
   renderPetSubRow,
+  wishersOpen: controlledWishersOpen,
+  onToggleWishers,
+  onOpenWishersTab,
+  onOpenSendLuv,
+  onOpenChat,
   onViewProfile,
   onBuyPet,
   onBuyAgainPet,
   onToggleWishList,
 }: PetsStatsPanelProps) {
+  const [localWishersOpen, setLocalWishersOpen] = useState(false);
+  const wishersOpen = controlledWishersOpen ?? localWishersOpen;
+
   const stats = getUserAssetStats(targetUser, allUsers);
+  const ranking = getPlayerRanking(targetUser.id, allUsers);
   const owner = targetUser.ownerId ? usersById[targetUser.ownerId] : null;
   const ownerStats = owner ? getUserAssetStats(owner, allUsers) : null;
   const ownedPets = allUsers
     .filter((u) => u.ownerId === targetUser.id)
     .sort((a, b) => b.petValue - a.petValue);
+  const wishers = wishLists
+    ? allUsers.filter(
+        (u) => u.id !== targetUser.id && (wishLists[u.id] ?? []).includes(targetUser.id)
+      )
+    : [];
+
+  function handleWishersClick() {
+    if (onOpenWishersTab) {
+      onOpenWishersTab();
+      return;
+    }
+    if (onToggleWishers) {
+      onToggleWishers();
+    } else {
+      setLocalWishersOpen((prev) => !prev);
+    }
+  }
 
   const isSelf = targetUser.id === activeUser.id;
   const firstName = targetUser.name.split(' ')[0];
@@ -107,6 +142,22 @@ export function PetsStatsPanel({
           >
             {ratioProfile.label}
           </span>
+          <ProfileRankBadge ranking={ranking} compact isDarkSkin={isDarkSkin} />
+          {wishLists && (
+            <button
+              type="button"
+              onClick={handleWishersClick}
+              title={`See who has ${firstName} on their Wish List`}
+              className={`inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-0.5 text-[10px] font-bold transition-colors cursor-pointer ${
+                isDarkSkin
+                  ? 'bg-amber-400/20 text-amber-200 hover:bg-amber-400/30'
+                  : 'border border-amber-200 bg-amber-50 text-amber-800 hover:bg-amber-100'
+              }`}
+            >
+              <Star className="h-3 w-3 fill-amber-400 text-amber-500" />
+              <span className="tabular-nums">Wishers: {wishers.length}</span>
+            </button>
+          )}
         </div>
         {headerRight && <div className="flex items-center gap-2 shrink-0">{headerRight}</div>}
       </div>
@@ -204,6 +255,123 @@ export function PetsStatsPanel({
           </p>
         </div>
       </div>
+
+      {/* Expandable Inline Wishers Drawer (for Profile Views) */}
+      {wishLists && !onOpenWishersTab && wishersOpen && (
+        <div
+          style={{ borderColor: dividerColor }}
+          className={`border-b px-4 py-3 space-y-2.5 ${subtleBgClass}`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span
+              style={textPrimary ? { color: textPrimary } : undefined}
+              className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-900"
+            >
+              <Star className="h-3.5 w-3.5 fill-amber-400 text-amber-500" />
+              {firstName}&apos;s Wishers ({wishers.length})
+            </span>
+            <button
+              type="button"
+              onClick={handleWishersClick}
+              aria-label="Close wishers list"
+              className="rounded p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
+          {wishers.length === 0 ? (
+            <p
+              style={textMuted ? { color: textMuted } : undefined}
+              className="text-xs text-slate-500"
+            >
+              Nobody has added {firstName} to their Wish List yet.
+            </p>
+          ) : (
+            <div className="divide-y" style={{ borderColor: dividerColor }}>
+              {wishers.map((wisher) => {
+                const canBuyTarget = wisher.petCash >= targetUser.petValue;
+                const wisherOwner = wisher.ownerId ? usersById[wisher.ownerId] : null;
+                return (
+                  <div
+                    key={wisher.id}
+                    style={{ borderColor: dividerColor }}
+                    className="flex flex-col gap-2 py-2 sm:flex-row sm:items-center sm:justify-between"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => onViewProfile(wisher.id)}
+                      className="flex items-center gap-2.5 text-left cursor-pointer min-w-0"
+                    >
+                      <Avatar
+                        src={wisher.avatar}
+                        name={wisher.name}
+                        className="h-9 w-9 shrink-0 rounded-md border border-slate-200"
+                        online={isUserVisiblyOnline(wisher)}
+                        showGifBadge
+                      />
+                      <div className="min-w-0">
+                        <p
+                          style={accentTextStyle ?? (textPrimary ? { color: textPrimary } : undefined)}
+                          className="truncate text-xs font-extrabold hover:underline"
+                        >
+                          {wisher.id === activeUser.id ? `${wisher.name} (You)` : wisher.name}
+                        </p>
+                        <p
+                          style={textMuted ? { color: textMuted } : undefined}
+                          className="text-[10px] text-slate-500"
+                        >
+                          Cash:{' '}
+                          <CashDisplay value={wisher.petCash} className={`font-bold ${cashClass}`} />
+                          {canBuyTarget ? ' (can buy now!)' : ''} · Value:{' '}
+                          <CashDisplay value={wisher.petValue} className="font-bold" /> · Owner:{' '}
+                          {wisherOwner ? wisherOwner.name.split(' ')[0] : 'Free Agent'}
+                        </p>
+                      </div>
+                    </button>
+
+                    {wisher.id !== activeUser.id && (
+                      <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            wisher.ownerId === activeUser.id
+                              ? onBuyAgainPet(wisher.id)
+                              : onBuyPet(wisher.id)
+                          }
+                          className="inline-flex items-center gap-1 rounded bg-emerald-600 px-2 py-1 text-[10px] font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                        >
+                          <PawPrint className="h-3 w-3" />
+                          Buy ({formatShortCash(wisher.petValue)})
+                        </button>
+                        {onOpenSendLuv && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenSendLuv(wisher.id)}
+                            className="inline-flex items-center gap-1 rounded bg-[#e11d48] px-2 py-1 text-[10px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                          >
+                            <Heart className="h-3 w-3" />
+                            Luv
+                          </button>
+                        )}
+                        {onOpenChat && (
+                          <button
+                            type="button"
+                            onClick={() => onOpenChat(wisher.id)}
+                            className="inline-flex items-center gap-1 rounded bg-[#2563eb] px-2 py-1 text-[10px] font-bold text-white hover:bg-blue-700 cursor-pointer"
+                          >
+                            <MessageCircle className="h-3 w-3" />
+                            Chat
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Ownership Chain: Owner Box */}
       <div

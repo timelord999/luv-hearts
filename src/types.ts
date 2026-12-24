@@ -17,6 +17,7 @@ export type PetsSubTab =
   | 'my-pets'
   | 'buy-pets'
   | 'wish-list'
+  | 'wishers'
   | 'top-pets'
   | 'leaderboards'
   | 'achievements'
@@ -167,6 +168,7 @@ export interface UserProfile {
   age: number;
   gender: Gender;
   city: string;
+  countryCode?: string;
   bio: string;
   avatar: string;
   gallery: string[];
@@ -277,6 +279,13 @@ export interface PetActivityEntry {
   createdAt: number;
 }
 
+export interface WishEvent {
+  id: string;
+  actorId: string;
+  targetId: string;
+  createdAt: number;
+}
+
 export interface AppState {
   version: number;
   activeUserId: string;
@@ -287,6 +296,7 @@ export interface AppState {
   posts: FeedPost[];
   visits: ProfileVisit[];
   wishLists: Record<string, string[]>;
+  wishEvents?: WishEvent[];
   petActivity: PetActivityEntry[];
   unlockedBadges: Record<string, BadgeId[]>;
   blockedUsers: Record<string, string[]>;

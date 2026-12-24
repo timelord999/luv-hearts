@@ -126,6 +126,7 @@ export function loadAppState(): AppState {
             : computedReceived,
         relationshipStatus: u.relationshipStatus ?? 'Single',
         lookingFor: u.lookingFor ?? 'Dating, New Friends & Fun',
+        countryCode: (u.countryCode || 'GB').toUpperCase(),
       };
     });
 
@@ -133,8 +134,25 @@ export function loadAppState(): AppState {
       ? parsed.activeUserId
       : users[0].id;
 
+    const rawWishLists =
+      parsed.wishLists && typeof parsed.wishLists === 'object' ? parsed.wishLists : {};
+    const wishLists: Record<string, string[]> = { ...rawWishLists };
+    const wishListUserKeys = Object.keys(wishLists);
+    // Gentle one-time upgrade for older saved states that only seeded u_chloe's list
+    if (
+      wishListUserKeys.length <= 1 &&
+      (!parsed.wishEvents || parsed.wishEvents.length === 0)
+    ) {
+      const seed = createSeedState();
+      for (const [uid, list] of Object.entries(seed.wishLists)) {
+        if (!wishLists[uid]) {
+          wishLists[uid] = list;
+        }
+      }
+    }
+
     return {
-      version: 7,
+      version: 8,
       activeUserId,
       users,
       swipes: parsed.swipes ?? {},
@@ -142,8 +160,10 @@ export function loadAppState(): AppState {
       messages: Array.isArray(parsed.messages) ? parsed.messages : [],
       posts: Array.isArray(parsed.posts) ? parsed.posts : [],
       visits: Array.isArray(parsed.visits) ? parsed.visits : [],
-      wishLists:
-        parsed.wishLists && typeof parsed.wishLists === 'object' ? parsed.wishLists : {},
+      wishLists,
+      wishEvents: Array.isArray(parsed.wishEvents)
+        ? parsed.wishEvents
+        : createSeedState().wishEvents ?? [],
       petActivity: Array.isArray(parsed.petActivity) ? parsed.petActivity : [],
       unlockedBadges:
         parsed.unlockedBadges && typeof parsed.unlockedBadges === 'object'

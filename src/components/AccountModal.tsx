@@ -3,6 +3,7 @@ import { Check, Film, Upload, UserPlus, Users, X } from 'lucide-react';
 import type { Gender, UserProfile } from '../types';
 import { DAILY_FREE_LUV_LIMIT } from '../data/seedData';
 import type { AnimatedAvatarPreset } from '../utils/animatedPresets';
+import { COUNTRY_OPTIONS } from '../utils/leaderboards';
 import {
   formatCash,
   getTodayKey,
@@ -36,6 +37,7 @@ export function AccountModal({
   const [age, setAge] = useState('27');
   const [gender, setGender] = useState<Gender>('Woman');
   const [city, setCity] = useState('London');
+  const [countryCode, setCountryCode] = useState('GB');
   const [bio, setBio] = useState('');
   const [avatarData, setAvatarData] = useState('');
   const [uploading, setUploading] = useState(false);
@@ -91,6 +93,7 @@ export function AccountModal({
       age: parsedAge,
       gender,
       city: trimmedCity,
+      countryCode,
       bio:
         bio.trim() ||
         `New on Luv-Hearts from ${trimmedCity}. Say hi, swap a recommendation, or challenge me in the Pets Arena!`,
@@ -121,6 +124,7 @@ export function AccountModal({
     setName('');
     setAge('27');
     setCity('London');
+    setCountryCode('GB');
     setBio('');
     setAvatarData('');
     setMode('switch');
@@ -320,7 +324,7 @@ export function AccountModal({
                 </div>
               </div>
 
-              <div className="grid gap-3 sm:grid-cols-2">
+              <div className="grid gap-3 sm:grid-cols-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
                     Gender
@@ -337,7 +341,7 @@ export function AccountModal({
                 </div>
                 <div>
                   <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    UK City
+                    City
                   </label>
                   <input
                     type="text"
@@ -347,6 +351,22 @@ export function AccountModal({
                     placeholder="e.g. Edinburgh"
                     className="w-full rounded-xl border border-slate-200 px-3.5 py-2.5 text-sm text-slate-900 focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-rose-100"
                   />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-slate-700 mb-1">
+                    Country
+                  </label>
+                  <select
+                    value={countryCode}
+                    onChange={(e) => setCountryCode(e.target.value)}
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-sm text-slate-900 focus:border-[#e11d48] focus:outline-none focus:ring-2 focus:ring-rose-100"
+                  >
+                    {COUNTRY_OPTIONS.map((c) => (
+                      <option key={c.code} value={c.code}>
+                        {c.flag} {c.name}
+                      </option>
+                    ))}
+                  </select>
                 </div>
               </div>
 

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Crown, Heart, RotateCcw, Send } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
 import { DAILY_FREE_LUV_LIMIT, LUV_ICON_OPTIONS } from '../data/seedData';
 import type { LuvRecord, LuvSubTab, UserProfile } from '../types';
 import {
@@ -94,189 +94,175 @@ export function LuvPage({
   );
 
   return (
-    <section className="space-y-5">
-      {/* Top Luv Allowance Summary Header */}
-      <div className="flex flex-col gap-4 rounded-xl border border-rose-200 bg-gradient-to-r from-rose-50 via-white to-pink-50 p-5 shadow-xs md:flex-row md:items-center md:justify-between">
-        <div>
-          <h1 className="font-display text-2xl font-extrabold tracking-tight text-slate-900">
-            💖 Luv Center
-          </h1>
-          <p className="mt-0.5 text-xs text-slate-600">
-            Send up to {DAILY_FREE_LUV_LIMIT} free Luvs every day (resets automatically at midnight). Extra Luvs cost 5 Gold.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2.5">
-          <div className="rounded-lg border border-rose-200 bg-white px-3.5 py-2 shadow-2xs">
-            <p className="text-[10px] font-semibold text-rose-600">Daily Free Luvs</p>
-            <p className="font-display text-base font-extrabold text-[#e11d48] tabular-nums">
-              💖 {freeRemaining} / {DAILY_FREE_LUV_LIMIT} Left
-            </p>
-          </div>
-          <div className="rounded-lg border border-slate-200 bg-white px-3.5 py-2 shadow-2xs">
-            <p className="text-[10px] font-semibold text-slate-500">Total Luv Received</p>
-            <p className="font-display text-base font-extrabold text-slate-900 tabular-nums">
-              💖 {activeUserTotalLuvs}
-            </p>
-          </div>
+    <section className="space-y-3 text-[12px] text-[#333333]">
+      {/* Classic Tagged Luv Center Summary Box */}
+      <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
+          <span className="font-bold text-[#222222]">
+            💖 Luv Center &amp; Virtual Luv Gifts
+          </span>
           <button
             type="button"
             onClick={onResetDailyLuvs}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-2 py-0.5 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
           >
-            <RotateCcw className="h-3.5 w-3.5 text-[#2563eb]" />
+            <RotateCcw className="h-3 w-3 text-[#0066cc]" />
             Reset Daily Luvs (Demo)
           </button>
         </div>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 p-3">
+          <p className="text-[11px] text-[#555555]">
+            Send up to <strong>{DAILY_FREE_LUV_LIMIT} free Luvs</strong> every day (resets automatically at midnight). Extra Luvs cost 5 Gold.
+          </p>
+          <div className="flex items-center gap-2">
+            <div className="rounded-[2px] border border-[#f5c6df] bg-[#fff8fb] px-2.5 py-1 text-[11px]">
+              Free Left:{' '}
+              <strong className="text-[#d62d66] tabular-nums">
+                💖 {freeRemaining}/{DAILY_FREE_LUV_LIMIT}
+              </strong>
+            </div>
+            <div className="rounded-[2px] border border-[#d4d4d4] bg-[#fafafa] px-2.5 py-1 text-[11px]">
+              Total Received:{' '}
+              <strong className="text-[#111111] tabular-nums">
+                💖 {activeUserTotalLuvs}
+              </strong>
+            </div>
+          </div>
+        </div>
       </div>
 
-      {/* 1. LUV RECEIVED */}
+      {/* 1. LUV RECEIVED — Classic 4-col Gift Grid */}
       {activeSubTab === 'received' && (
-        <div className="space-y-4">
-          {receivedLuvs.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center shadow-xs">
-              <Heart className="mx-auto h-9 w-9 text-rose-200" />
-              <h2 className="mt-3 font-display text-lg font-bold text-slate-900">
-                No Luv received yet
-              </h2>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
-                Send Luv to friends in Browse or switch accounts to see incoming Luv cards here!
+        <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            Luvs Received ({receivedLuvs.length})
+          </div>
+          <div className="p-2.5">
+            {receivedLuvs.length === 0 ? (
+              <p className="py-10 text-center text-[11px] text-[#777777]">
+                No Luv received yet. Send Luv to friends in Browse or switch accounts to test!
               </p>
-            </div>
-          ) : (
-            <div className="grid gap-3 md:grid-cols-2">
-              {receivedLuvs.map((luv) => {
-                const icon = iconById[luv.iconId] ?? LUV_ICON_OPTIONS[0];
-                const sender = usersById[luv.senderId];
-                const isAnon = luv.anonymous;
+            ) : (
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                {receivedLuvs.map((luv) => {
+                  const icon = iconById[luv.iconId] ?? LUV_ICON_OPTIONS[0];
+                  const sender = usersById[luv.senderId];
+                  const isAnon = luv.anonymous;
 
-                return (
-                  <article
-                    key={luv.id}
-                    className={`flex flex-col justify-between gap-3 rounded-xl border p-4 shadow-xs ${icon.bgClass} ${icon.borderClass}`}
-                  >
-                    <div className="flex items-start gap-3">
-                      <span
-                        className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-white text-2xl shadow-2xs"
-                        aria-hidden="true"
-                      >
-                        {icon.emoji}
-                      </span>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center justify-between gap-2">
-                          <span className={`text-[11px] font-extrabold ${icon.textClass}`}>
-                            {icon.label}
-                          </span>
-                          <span className="text-[11px] text-slate-500 tabular-nums">
-                            {formatRelativeTime(luv.createdAt)}
-                          </span>
-                        </div>
+                  return (
+                    <article
+                      key={luv.id}
+                      className="flex flex-col justify-between rounded-[2px] border border-[#e0e0e0] bg-[#fafafa] p-2.5 text-center hover:border-[#ff4d88]"
+                    >
+                      <div>
+                        <span className="mb-1 block text-[32px] leading-none" aria-hidden="true">
+                          {icon.emoji}
+                        </span>
+                        <p className={`text-[11px] font-bold ${icon.textClass}`}>
+                          {icon.label}
+                        </p>
+                        <p className="text-[10px] text-[#777777]">
+                          {formatRelativeTime(luv.createdAt)}
+                        </p>
 
                         {isAnon || !sender ? (
-                          <p className="mt-1 font-display text-base font-bold text-slate-900">
+                          <p className="mt-1.5 font-bold text-[#333333]">
                             Secret Admirer 🎭
                           </p>
                         ) : (
                           <button
                             type="button"
                             onClick={() => onViewProfile(sender.id)}
-                            className="mt-1 inline-flex items-center gap-2 text-left cursor-pointer group"
+                            className="mt-1.5 inline-flex items-center justify-center gap-1.5 cursor-pointer"
                           >
                             <Avatar
                               src={sender.avatar}
                               name={sender.name}
-                              className="h-6 w-6 rounded-full"
-                              online={isUserVisiblyOnline(sender)}
+                              className="h-5 w-5 rounded-none border border-[#cccccc]"
                             />
-                            <span className="font-display text-sm font-bold text-slate-900 group-hover:text-[#e11d48]">
+                            <span className="truncate text-[11px] font-bold text-[#0066cc] hover:underline">
                               {sender.name}
                             </span>
-                            <span className="text-xs text-slate-500">· {sender.city}</span>
                           </button>
                         )}
 
                         {luv.note && (
-                          <p className="mt-2 rounded-lg bg-white/80 px-3 py-1.5 text-xs italic text-slate-700">
+                          <p className="mt-1.5 rounded-[2px] border border-[#e6e6e6] bg-white px-2 py-1 text-[11px] italic text-[#555555]">
                             &ldquo;{luv.note}&rdquo;
                           </p>
                         )}
                       </div>
-                    </div>
 
-                    {!isAnon && sender && (
-                      <div className="flex justify-end border-t border-black/5 pt-2.5">
+                      {!isAnon && sender && (
                         <button
                           type="button"
                           onClick={() => onOpenSendLuv(sender.id)}
-                          className="inline-flex items-center gap-1.5 rounded-lg bg-[#e11d48] px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
+                          className="mt-2 w-full rounded-[2px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] py-1 text-[11px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
                         >
-                          <span>💖</span>
                           Send Luv Back
                         </button>
-                      </div>
-                    )}
-                  </article>
-                );
-              })}
-            </div>
-          )}
+                      )}
+                    </article>
+                  );
+                })}
+              </div>
+            )}
+          </div>
         </div>
       )}
 
       {/* 2. LUV SENT */}
       {activeSubTab === 'sent' && (
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <p className="text-xs text-slate-600 tabular-nums">
-              Sent <strong>{sentTodayLuvs.length}</strong> today ·{' '}
-              <strong>{sentAllLuvs.length}</strong> all-time
-            </p>
-            <div className="flex items-center gap-1 rounded-lg border border-slate-200 bg-white p-1">
+        <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
+            <span className="font-bold text-[#222222]">
+              Luvs Sent ({sentAllLuvs.length} all-time · {sentTodayLuvs.length} today)
+            </span>
+            <div className="flex items-center gap-1 text-[11px]">
               <button
                 type="button"
                 onClick={() => setSentScope('all')}
-                className={`rounded-md px-3 py-1 text-xs font-semibold cursor-pointer ${
+                className={`rounded-[2px] border px-2 py-0.5 font-bold cursor-pointer ${
                   sentScope === 'all'
-                    ? 'bg-[#e11d48] text-white'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'border-[#333333] bg-[#333333] text-white'
+                    : 'border-[#bbbbbb] bg-white text-[#333333]'
                 }`}
               >
-                All-Time ({sentAllLuvs.length})
+                All-Time
               </button>
               <button
                 type="button"
                 onClick={() => setSentScope('today')}
-                className={`rounded-md px-3 py-1 text-xs font-semibold cursor-pointer ${
+                className={`rounded-[2px] border px-2 py-0.5 font-bold cursor-pointer ${
                   sentScope === 'today'
-                    ? 'bg-[#e11d48] text-white'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? 'border-[#333333] bg-[#333333] text-white'
+                    : 'border-[#bbbbbb] bg-white text-[#333333]'
                 }`}
               >
-                Today ({sentTodayLuvs.length})
+                Today
               </button>
             </div>
           </div>
 
           {displayedSent.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center shadow-xs">
-              <Send className="mx-auto h-9 w-9 text-slate-300" />
-              <h2 className="mt-3 font-display text-lg font-bold text-slate-900">
+            <div className="p-8 text-center">
+              <p className="font-bold text-[#222222]">
                 No Luv sent {sentScope === 'today' ? 'today' : 'yet'}
-              </h2>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
+              </p>
+              <p className="mt-1 text-[11px] text-[#777777]">
                 You still have {freeRemaining} free Luvs ready to send today!
               </p>
               <button
                 type="button"
                 onClick={() => onChangeSubTab('top')}
-                className="mt-4 rounded-lg bg-[#e11d48] px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
+                className="mt-3 rounded-[2px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] px-3 py-1 text-[11px] font-bold text-white cursor-pointer"
               >
                 Browse Most Luv&apos;d Members
               </button>
             </div>
           ) : (
-            <div className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
+            <div className="divide-y divide-[#eeeeee]">
               {displayedSent.map((luv) => {
                 const icon = iconById[luv.iconId] ?? LUV_ICON_OPTIONS[0];
                 const recipient = usersById[luv.receiverId];
@@ -285,50 +271,44 @@ export function LuvPage({
                 return (
                   <div
                     key={luv.id}
-                    className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 hover:bg-[#fafafa]"
                   >
-                    <div className="flex items-center gap-3 min-w-0">
-                      <span
-                        className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border text-xl ${icon.bgClass} ${icon.borderClass}`}
-                      >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="text-xl leading-none" aria-hidden="true">
                         {icon.emoji}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => onViewProfile(recipient.id)}
-                        className="flex items-center gap-2.5 min-w-0 text-left cursor-pointer"
-                      >
-                        <Avatar
-                          src={recipient.avatar}
-                          name={recipient.name}
-                          className="h-9 w-9 rounded-full"
-                          online={isUserVisiblyOnline(recipient)}
-                        />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-bold text-slate-900 hover:text-[#e11d48]">
-                            {recipient.name}
-                            {luv.anonymous && (
-                              <span className="ml-1.5 text-[11px] font-semibold text-slate-500">
-                                (Sent Anonymously 🎭)
-                              </span>
-                            )}
-                          </p>
-                          <p className="truncate text-xs text-slate-500">
-                            {luv.note ? `“${luv.note}”` : icon.label}
-                          </p>
-                        </div>
-                      </button>
+                      <Avatar
+                        src={recipient.avatar}
+                        name={recipient.name}
+                        className="h-8 w-8 rounded-none border border-[#cccccc]"
+                        online={isUserVisiblyOnline(recipient)}
+                      />
+                      <div className="min-w-0">
+                        <button
+                          type="button"
+                          onClick={() => onViewProfile(recipient.id)}
+                          className="font-bold text-[#0066cc] hover:underline cursor-pointer"
+                        >
+                          {recipient.name}
+                        </button>
+                        {luv.anonymous && (
+                          <span className="ml-1 text-[10px] text-[#777777]">(Anonymous)</span>
+                        )}
+                        <p className="truncate text-[11px] text-[#666666]">
+                          {luv.note ? `“${luv.note}”` : icon.label}
+                        </p>
+                      </div>
                     </div>
 
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="text-[11px] font-semibold text-slate-400 tabular-nums">
-                        {formatRelativeTime(luv.createdAt)}
-                        {luv.goldSpent > 0 ? ` · 🪙 ${luv.goldSpent}` : ' · Free'}
+                    <div className="flex items-center gap-2.5 shrink-0">
+                      <span className="text-[10px] text-[#777777] tabular-nums">
+                        {formatRelativeTime(luv.createdAt)} ·{' '}
+                        {luv.goldSpent > 0 ? `🪙 ${luv.goldSpent}` : 'Free'}
                       </span>
                       <button
                         type="button"
                         onClick={() => onOpenSendLuv(recipient.id)}
-                        className="rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-xs font-bold text-[#e11d48] hover:bg-rose-100 cursor-pointer"
+                        className="rounded-[2px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] px-2.5 py-0.5 text-[10px] font-bold text-white cursor-pointer"
                       >
                         Send Again
                       </button>
@@ -341,136 +321,87 @@ export function LuvPage({
         </div>
       )}
 
-      {/* 3. MOST LUV'D TODAY LEADERBOARD */}
+      {/* 3. MOST LUV'D LEADERBOARD — Classic Tagged Table */}
       {activeSubTab === 'top' && (
-        <div className="space-y-4">
-          {/* Top 3 Podium */}
-          <div className="grid gap-4 md:grid-cols-3">
-            {leaderboard.slice(0, 3).map((entry, idx) => {
-              const rank = idx + 1;
-              const medal = rank === 1 ? '🥇' : rank === 2 ? '🥈' : '🥉';
-              const podiumBg =
-                rank === 1
-                  ? 'border-amber-300 bg-gradient-to-br from-amber-50 via-rose-50/40 to-white'
-                  : rank === 2
-                  ? 'border-slate-300 bg-gradient-to-br from-slate-100 via-white to-white'
-                  : 'border-orange-300/80 bg-gradient-to-br from-orange-50 via-white to-white';
-              const isSelf = entry.user.id === activeUser.id;
-
-              return (
-                <article
-                  key={entry.user.id}
-                  className={`flex flex-col justify-between rounded-2xl border-2 p-5 shadow-xs ${podiumBg}`}
-                >
-                  <div>
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-sm font-extrabold text-slate-800">
-                        {medal} Rank #{rank}
-                      </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-extrabold text-[#e11d48] tabular-nums">
-                        💖 {entry.totalLuvs}
-                      </span>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() => onViewProfile(entry.user.id)}
-                      className="mt-4 flex items-center gap-3 text-left cursor-pointer"
-                    >
-                      <Avatar
-                        src={entry.user.avatar}
-                        name={entry.user.name}
-                        className="h-16 w-16 rounded-2xl ring-2 ring-white shadow-sm"
-                        online={isUserVisiblyOnline(entry.user)}
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate font-display text-lg font-bold text-slate-900 hover:text-[#e11d48]">
-                          {entry.user.name}
-                        </p>
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
-                          <span>{entry.user.city}</span>
-                          <TierBadge value={entry.user.petValue} compact />
-                        </div>
-                        <p className="mt-0.5 text-[11px] font-semibold text-rose-600 tabular-nums">
-                          +{entry.todayLuvs} Luvs today
-                        </p>
-                      </div>
-                    </button>
-                  </div>
-
-                  {!isSelf && (
-                    <button
-                      type="button"
-                      onClick={() => onOpenSendLuv(entry.user.id)}
-                      className="mt-4 w-full rounded-xl bg-[#e11d48] py-2 text-xs font-bold text-white shadow-2xs hover:bg-rose-700 cursor-pointer"
-                    >
-                      💖 Send Luv
-                    </button>
-                  )}
-                </article>
-              );
-            })}
+        <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
+            <span className="font-bold text-[#222222]">
+              Most Luv&apos;d Leaderboard
+            </span>
+            <span className="text-[11px] font-normal text-[#666666]">
+              Ranked by total Luvs received
+            </span>
           </div>
 
-          {/* Full Ranking List */}
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-            <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3">
-              <h2 className="inline-flex items-center gap-1.5 font-display text-sm font-bold text-slate-900">
-                <Crown className="h-4 w-4 text-amber-500" />
-                Most Luv&apos;d Leaderboard
-              </h2>
-              <span className="text-xs text-slate-500">Ranked by total Luvs received</span>
-            </div>
-            <div className="divide-y divide-slate-100">
-              {leaderboard.map((entry, idx) => {
-                const isSelf = entry.user.id === activeUser.id;
-                return (
-                  <div
-                    key={entry.user.id}
-                    className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-slate-50/70"
-                  >
-                    <button
-                      type="button"
-                      onClick={() => onViewProfile(entry.user.id)}
-                      className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
-                    >
-                      <span className="w-6 text-center font-display text-sm font-extrabold text-slate-400 tabular-nums">
-                        #{idx + 1}
-                      </span>
-                      <Avatar
-                        src={entry.user.avatar}
-                        name={entry.user.name}
-                        className="h-10 w-10 rounded-full"
-                        online={isUserVisiblyOnline(entry.user)}
-                      />
-                      <div className="min-w-0">
-                        <p className="truncate font-display text-sm font-bold text-slate-900">
-                          {entry.user.name}, {entry.user.age}
-                        </p>
-                        <p className="text-[11px] text-slate-500 tabular-nums">
-                          {entry.user.city} · +{entry.todayLuvs} today
-                        </p>
-                      </div>
-                    </button>
-
-                    <div className="flex items-center gap-3 shrink-0">
-                      <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 px-2.5 py-0.5 text-xs font-extrabold text-[#e11d48] tabular-nums">
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-[12px]">
+              <thead>
+                <tr className="border-b border-[#d4d4d4] bg-[#f5f5f5] text-left text-[11px] text-[#555555]">
+                  <th className="px-2.5 py-1.5 w-12">Rank</th>
+                  <th className="px-2.5 py-1.5">Member</th>
+                  <th className="px-2.5 py-1.5 text-right">Today</th>
+                  <th className="px-2.5 py-1.5 text-right">Total Luvs</th>
+                  <th className="px-2.5 py-1.5 text-right w-28">Action</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#eeeeee]">
+                {leaderboard.map((entry, idx) => {
+                  const isSelf = entry.user.id === activeUser.id;
+                  const medal = idx === 0 ? '🥇' : idx === 1 ? '🥈' : idx === 2 ? '🥉' : '';
+                  return (
+                    <tr key={entry.user.id} className="hover:bg-[#fafafa]">
+                      <td className="px-2.5 py-2 font-bold text-[#333333] tabular-nums">
+                        {medal || `#${idx + 1}`}
+                      </td>
+                      <td className="px-2.5 py-2">
+                        <div className="flex items-center gap-2">
+                          <Avatar
+                            src={entry.user.avatar}
+                            name={entry.user.name}
+                            className="h-9 w-9 rounded-none border border-[#cccccc]"
+                            online={isUserVisiblyOnline(entry.user)}
+                          />
+                          <div className="min-w-0">
+                            <button
+                              type="button"
+                              onClick={() => onViewProfile(entry.user.id)}
+                              className="font-bold text-[#0066cc] hover:underline cursor-pointer"
+                            >
+                              {entry.user.name}
+                            </button>
+                            <div className="flex items-center gap-1.5 text-[10px] text-[#777777]">
+                              <span>
+                                {entry.user.age} · {entry.user.city}
+                              </span>
+                              <TierBadge value={entry.user.petValue} compact />
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="px-2.5 py-2 text-right text-[#666666] tabular-nums">
+                        +{entry.todayLuvs}
+                      </td>
+                      <td className="px-2.5 py-2 text-right font-bold text-[#d62d66] tabular-nums">
                         💖 {entry.totalLuvs}
-                      </span>
-                      {!isSelf && (
-                        <button
-                          type="button"
-                          onClick={() => onOpenSendLuv(entry.user.id)}
-                          className="rounded-lg bg-[#e11d48] px-3 py-1.5 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
-                        >
-                          Send Luv
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                      </td>
+                      <td className="px-2.5 py-2 text-right">
+                        {isSelf ? (
+                          <span className="text-[11px] text-[#888888]">You</span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onOpenSendLuv(entry.user.id)}
+                            className="rounded-[2px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] px-2.5 py-1 text-[11px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
+                          >
+                            Send Luv
+                          </button>
+                        )}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}

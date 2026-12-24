@@ -261,6 +261,16 @@ export default function App() {
     [state.users, blockedSet]
   );
 
+  const wishersForActiveCount = useMemo(
+    () =>
+      visibleUsers.filter(
+        (u) =>
+          u.id !== activeUser.id &&
+          (state.wishLists[u.id] ?? []).includes(activeUser.id)
+      ).length,
+    [visibleUsers, activeUser.id, state.wishLists]
+  );
+
   const visiblePosts = useMemo(
     () => state.posts.filter((p) => !blockedSet.has(p.authorId)),
     [state.posts, blockedSet]
@@ -426,8 +436,27 @@ export default function App() {
       }
     }
 
+    for (const we of state.wishEvents ?? []) {
+      if (we.targetId === activeUser.id && we.actorId !== activeUser.id && !blockedSet.has(we.actorId)) {
+        const actor = usersById[we.actorId];
+        if (!actor) continue;
+        list.push({
+          id: `notif_wish_${we.id}`,
+          icon: '👀',
+          text: `${actor.name} added you to their Wish List!`,
+          createdAt: we.createdAt,
+          unread: we.createdAt > lastReadAt,
+          onClick: () => {
+            setViewingUserId(null);
+            setActiveTab('pets');
+            setSubTabs((prev) => ({ ...prev, pets: 'wishers' }));
+          },
+        });
+      }
+    }
+
     return list.sort((a, b) => b.createdAt - a.createdAt);
-  }, [state.friendRequests, visibleLuvs, visibleVisits, activeUser.id, blockedSet, usersById, lastReadAt]);
+  }, [state.friendRequests, state.wishEvents, visibleLuvs, visibleVisits, activeUser.id, blockedSet, usersById, lastReadAt]);
 
   const unreadNotificationCount = useMemo(
     () => notifications.filter((n) => n.unread).length,
@@ -476,6 +505,7 @@ export default function App() {
           { id: 'my-pets', label: 'My Pets', badge: myPetsCount },
           { id: 'buy-pets', label: 'Buy Pets' },
           { id: 'wish-list', label: 'Wish List', badge: wishListIds.length },
+          { id: 'wishers', label: 'Wishers', badge: wishersForActiveCount },
           { id: 'top-pets', label: 'Top Pets' },
           { id: 'leaderboards', label: 'Leaderboards' },
           { id: 'achievements', label: 'Achievements', badge: unlockedBadgeCountForActive },
@@ -506,6 +536,7 @@ export default function App() {
     likedUsersForActive.length,
     myPetsCount,
     wishListIds.length,
+    wishersForActiveCount,
     unlockedBadgeCountForActive,
     activeUser.gallery.length,
   ]);
@@ -1076,13 +1107,24 @@ export default function App() {
           ? (prev.wishLists[prev.activeUserId] ?? []).filter((id) => id !== targetId)
           : [targetId, ...(prev.wishLists[prev.activeUserId] ?? [])],
       },
+      wishEvents: exists
+        ? prev.wishEvents ?? []
+        : [
+            {
+              id: `we_${Date.now()}`,
+              actorId: prev.activeUserId,
+              targetId,
+              createdAt: Date.now(),
+            },
+            ...(prev.wishEvents ?? []).slice(0, 79),
+          ],
     }));
 
     notify(
       exists
         ? `Removed ${target.name} from your Wish List.`
-        : `★ Added ${target.name} to your Wish List!`,
-      'info'
+        : `⭐ Added ${target.name} to your Wish List!`,
+      exists ? 'info' : 'success'
     );
   }
 
@@ -1506,12 +1548,15 @@ export default function App() {
       ],
     }));
 
-    setActiveTab('home');
-    setSubTabs((prev) => ({ ...prev, home: 'feed' }));
+    setActiveTab('pets');
+    setSubTabs((prev) => ({ ...prev, pets: 'buy-pets' }));
     setSelectedChatUserId(null);
     setLatestMatchUserId(null);
     setIsLoggedIn(true);
-    notify(`Welcome, ${newUser.name}! 10 Free Luvs, $10,000 Pet Cash & 1,000 Gold added.`, 'success');
+    notify(
+      `Welcome, ${newUser.name}! ${formatCash(newUser.petCash)} Starting Cash, ${formatCash(newUser.petValue)} Value, 10 Free Luvs & ${newUser.coins.toLocaleString()} Gold added.`,
+      'success'
+    );
   }
 
   function handleInlineLogin(identifier: string) {
@@ -1523,7 +1568,14 @@ export default function App() {
         u.name.toLowerCase().split(' ')[0] === query.split('@')[0]
     );
     const targetUser = matched ?? activeUser;
-    setState((prev) => ({ ...prev, activeUserId: targetUser.id }));
+    const now = Date.now();
+    setState((prev) => ({
+      ...prev,
+      activeUserId: targetUser.id,
+      users: prev.users.map((u) =>
+        u.id === targetUser.id ? { ...u, online: true, lastActiveAt: now } : u
+      ),
+    }));
     setActiveTab('home');
     setSubTabs((prev) => ({ ...prev, home: 'feed' }));
     setViewingUserId(null);
@@ -1747,6 +1799,8 @@ export default function App() {
             achievements={getUserAchievements(viewingUser.id)}
             isWished={wishListIds.includes(viewingUser.id)}
             wishListIds={wishListIds}
+            wishLists={state.wishLists}
+            petActivity={state.petActivity}
             luvCount={getUserLuvCount(viewingUser.id)}
             profileComments={state.profileComments}
             friendRequests={state.friendRequests}
@@ -1837,6 +1891,7 @@ export default function App() {
                 activeSubTab={subTabs.browse}
                 users={visibleUsers}
                 activeUser={activeUser}
+                wishListIds={wishListIds}
                 selectedInterest={selectedInterest}
                 onClearInterest={() => setSelectedInterest(null)}
                 onSelectInterest={handleSelectInterestTag}
@@ -1844,6 +1899,7 @@ export default function App() {
                 onOpenChat={handleOpenChat}
                 onBuyPet={handleBuyPet}
                 onBuyAgainPet={handleBuyAgainPet}
+                onToggleWishList={handleToggleWishList}
                 getUserLuvCount={getUserLuvCount}
                 onOpenSendLuv={setLuvTargetId}
               />
@@ -1923,7 +1979,11 @@ export default function App() {
                 onBuyTreat={handleBuyTreat}
                 onToggleWishList={handleToggleWishList}
                 onViewProfile={handleViewProfile}
+                onOpenSendLuv={setLuvTargetId}
+                onOpenChat={handleOpenChat}
                 onOpenCoinStore={() => setCoinStoreOpen(true)}
+                dailyBonusAvailable={dailyBonusAvailable}
+                onClaimDailyBonus={handleClaimDailyBonus}
                 onSelectInterest={handleSelectInterestTag}
                 onGoToTab={handleGoToTab}
               />
@@ -2008,6 +2068,8 @@ export default function App() {
                 achievements={activeUserAchievements}
                 isWished={false}
                 wishListIds={wishListIds}
+                wishLists={state.wishLists}
+                petActivity={state.petActivity}
                 luvCount={getUserLuvCount(activeUser.id)}
                 profileComments={state.profileComments}
                 friendRequests={state.friendRequests}
@@ -2033,6 +2095,7 @@ export default function App() {
               <MyProfilePage
                 activeSubTab={subTabs.profile}
                 activeUser={activeUser}
+                allUsers={state.users}
                 usersById={usersById}
                 achievements={activeUserAchievements}
                 blockedUserIds={blockedUserIds}

@@ -1,4 +1,4 @@
-import { Check, UserCheck, UserPlus, X } from 'lucide-react';
+import { Check, X } from 'lucide-react';
 import type { FriendRequest, UserProfile } from '../types';
 import { formatRelativeTime, isUserVisiblyOnline } from '../utils/storage';
 import { Avatar } from './Avatar';
@@ -43,66 +43,63 @@ export function FriendRequestsPage({
     .filter((item): item is { request: FriendRequest; user: UserProfile } => Boolean(item.user));
 
   return (
-    <section className="mx-auto max-w-4xl space-y-5">
-      {/* Incoming Requests */}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-        <div className="flex items-center justify-between border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-          <h1 className="inline-flex items-center gap-2 font-display text-base font-extrabold text-slate-900">
-            <UserPlus className="h-4 w-4 text-[#e11d48]" />
-            Pending Friend Requests ({incomingPending.length})
-          </h1>
+    <section className="space-y-3 text-[12px] text-[#333333]">
+      {/* Incoming Friend Requests */}
+      <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+        <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+          Pending Friend Requests ({incomingPending.length})
         </div>
 
         {incomingPending.length === 0 ? (
-          <p className="px-4 py-10 text-center text-xs text-slate-500">
+          <p className="px-4 py-8 text-center text-[11px] text-[#777777]">
             No pending friend requests right now.
           </p>
         ) : (
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[#eeeeee]">
             {incomingPending.map((req) => {
               const sender = usersById[req.fromUserId];
               if (!sender) return null;
               return (
                 <div
                   key={req.id}
-                  className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                  className="flex flex-col gap-2.5 px-3 py-2.5 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <button
                     type="button"
                     onClick={() => onViewProfile(sender.id)}
-                    className="flex items-center gap-3 text-left cursor-pointer"
+                    className="flex items-center gap-2.5 text-left cursor-pointer"
                   >
                     <Avatar
                       src={sender.avatar}
                       name={sender.name}
-                      className="h-12 w-12 rounded-md border border-slate-200"
+                      className="h-12 w-12 rounded-none border border-[#cccccc]"
                       online={isUserVisiblyOnline(sender)}
                     />
                     <div>
-                      <p className="font-display text-sm font-bold text-[#2563eb] hover:underline">
+                      <p className="font-bold text-[#0066cc] hover:underline">
                         {sender.name}, {sender.age}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-[11px] text-[#666666]">
                         {sender.city} · Requested {formatRelativeTime(req.createdAt)}
                       </p>
                     </div>
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5">
                     <button
                       type="button"
                       onClick={() => onAcceptRequest(req.id)}
-                      className="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-[2px] border border-[#398439] bg-gradient-to-b from-[#5cb85c] to-[#449d44] px-3 py-1 text-[11px] font-bold text-white hover:from-[#449d44] hover:to-[#398439] cursor-pointer"
                     >
-                      <Check className="h-3.5 w-3.5" />
+                      <Check className="h-3 w-3" />
                       Accept
                     </button>
                     <button
                       type="button"
                       onClick={() => onDeclineRequest(req.id)}
-                      className="inline-flex items-center gap-1 rounded-md border border-slate-300 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-3 py-1 text-[11px] font-bold text-[#444444] hover:bg-[#e0e0e0] cursor-pointer"
                     >
-                      <X className="h-3.5 w-3.5" />
+                      <X className="h-3 w-3" />
                       Decline
                     </button>
                   </div>
@@ -115,38 +112,36 @@ export function FriendRequestsPage({
 
       {/* Outgoing Sent Requests */}
       {outgoingPending.length > 0 && (
-        <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-          <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-            <h2 className="font-display text-sm font-bold text-slate-900">
-              Sent Requests ({outgoingPending.length})
-            </h2>
+        <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+            Sent Requests ({outgoingPending.length})
           </div>
-          <div className="divide-y divide-slate-100">
+          <div className="divide-y divide-[#eeeeee]">
             {outgoingPending.map((req) => {
               const target = usersById[req.toUserId];
               if (!target) return null;
               return (
-                <div key={req.id} className="flex items-center justify-between px-4 py-3">
+                <div key={req.id} className="flex items-center justify-between px-3 py-2">
                   <button
                     type="button"
                     onClick={() => onViewProfile(target.id)}
-                    className="flex items-center gap-3 text-left cursor-pointer"
+                    className="flex items-center gap-2.5 text-left cursor-pointer"
                   >
                     <Avatar
                       src={target.avatar}
                       name={target.name}
-                      className="h-10 w-10 rounded-md border border-slate-200"
+                      className="h-9 w-9 rounded-none border border-[#cccccc]"
                     />
                     <div>
-                      <p className="text-sm font-bold text-slate-900 hover:text-[#2563eb]">
+                      <p className="font-bold text-[#0066cc] hover:underline">
                         {target.name}, {target.age}
                       </p>
-                      <p className="text-xs text-slate-500">
+                      <p className="text-[11px] text-[#666666]">
                         Sent {formatRelativeTime(req.createdAt)}
                       </p>
                     </div>
                   </button>
-                  <span className="rounded bg-slate-100 px-2.5 py-1 text-[11px] font-semibold text-slate-600">
+                  <span className="rounded-[2px] border border-[#dcdcdc] bg-[#f2f2f2] px-2 py-0.5 text-[10px] font-bold text-[#666666]">
                     Pending
                   </span>
                 </div>
@@ -156,57 +151,57 @@ export function FriendRequestsPage({
         </div>
       )}
 
-      {/* Accepted Friends */}
-      <div className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-2xs">
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-2.5">
-          <h2 className="inline-flex items-center gap-2 font-display text-sm font-bold text-slate-900">
-            <UserCheck className="h-4 w-4 text-emerald-600" />
-            My Friends ({acceptedFriends.length})
-          </h2>
+      {/* My Friends — Classic Tagged 5-Column Grid */}
+      <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+        <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
+          My Friends ({acceptedFriends.length})
         </div>
 
         {acceptedFriends.length === 0 ? (
-          <p className="px-4 py-8 text-center text-xs text-slate-500">
+          <p className="px-4 py-8 text-center text-[11px] text-[#777777]">
             Accept requests above or click Add Friend on member profiles.
           </p>
         ) : (
-          <div className="grid gap-3 p-4 sm:grid-cols-2 md:grid-cols-3">
-            {acceptedFriends.map(({ user }) => (
-              <div
-                key={user.id}
-                className="flex items-center gap-3 rounded-md border border-slate-200 bg-slate-50/60 p-2.5"
-              >
-                <button
-                  type="button"
-                  onClick={() => onViewProfile(user.id)}
-                  className="shrink-0 cursor-pointer"
+          <div className="grid grid-cols-2 gap-2 p-2.5 sm:grid-cols-3 md:grid-cols-5">
+            {acceptedFriends.map(({ user }) => {
+              const online = isUserVisiblyOnline(user);
+              return (
+                <div
+                  key={user.id}
+                  className="rounded-[2px] border border-[#dcdcdc] bg-[#fafafa] p-1.5 text-center hover:border-[#ff4d88] hover:bg-white"
                 >
-                  <Avatar
-                    src={user.avatar}
-                    name={user.name}
-                    className="h-12 w-12 rounded-md border border-slate-200"
-                    online={isUserVisiblyOnline(user)}
-                  />
-                </button>
-                <div className="min-w-0 flex-1">
                   <button
                     type="button"
                     onClick={() => onViewProfile(user.id)}
-                    className="block truncate text-xs font-bold text-[#2563eb] hover:underline cursor-pointer"
+                    className="block w-full aspect-square overflow-hidden border border-[#cccccc] mb-1.5 cursor-pointer"
+                  >
+                    <Avatar
+                      src={user.avatar}
+                      name={user.name}
+                      className="h-full w-full rounded-none"
+                      imgClassName="object-cover object-top"
+                    />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onViewProfile(user.id)}
+                    className="block w-full truncate font-bold text-[12px] text-[#0066cc] hover:underline cursor-pointer"
                   >
                     {user.name}
                   </button>
-                  <p className="text-[11px] text-slate-500 truncate">{user.city}</p>
+                  <p className={`text-[10px] mb-1.5 ${online ? 'font-bold text-[#2a8a00]' : 'text-[#777777]'}`}>
+                    {online ? '● Online' : user.city}
+                  </p>
                   <button
                     type="button"
                     onClick={() => onOpenChat(user.id)}
-                    className="mt-1 text-[11px] font-semibold text-[#e11d48] hover:underline cursor-pointer"
+                    className="w-full rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] py-0.5 text-[10px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
                   >
                     Send Message
                   </button>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>

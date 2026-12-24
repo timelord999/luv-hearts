@@ -46,6 +46,7 @@ export function MessagesPage({
   const [mobileShowChat, setMobileShowChat] = useState(Boolean(selectedUserId));
   const [safetyMenuOpen, setSafetyMenuOpen] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement | null>(null);
+  const composerRef = useRef<HTMLInputElement | null>(null);
 
   const otherUsers = useMemo(
     () => users.filter((u) => u.id !== activeUser.id),
@@ -75,6 +76,21 @@ export function MessagesPage({
     return set;
   }, [matches, activeUser.id]);
 
+  const incomingCount = useMemo(
+    () =>
+      otherUsers.filter((u) => {
+        const last = messages
+          .filter(
+            (m) =>
+              (m.senderId === activeUser.id && m.receiverId === u.id) ||
+              (m.senderId === u.id && m.receiverId === activeUser.id)
+          )
+          .sort((a, b) => b.createdAt - a.createdAt)[0];
+        return last?.senderId === u.id;
+      }).length,
+    [otherUsers, messages, activeUser.id]
+  );
+
   useEffect(() => {
     if (selectedUserId) {
       setMobileShowChat(true);
@@ -103,375 +119,368 @@ export function MessagesPage({
   }
 
   return (
-    <section className="space-y-4">
-      <div>
-        <h1 className="font-display text-3xl font-extrabold tracking-tight text-slate-900">
-          Messages &amp; Gifts
-        </h1>
-        <p className="mt-1 text-sm text-slate-600">
-          Send a note or surprise someone with a virtual gift card.
-        </p>
-      </div>
+    <section className="text-[12px] text-[#333333]">
+      <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
+        {/* Classic Tagged Box Header */}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
+          <span className="font-bold text-[#222222]">
+            Messages Inbox ({otherUsers.length} Conversations
+            {incomingCount > 0 ? ` · ${incomingCount} To Reply` : ''})
+          </span>
+          <button
+            type="button"
+            onClick={() => composerRef.current?.focus()}
+            className="rounded-[2px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] px-2.5 py-1 text-[11px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
+          >
+            + New Message
+          </button>
+        </div>
 
-      <div className="grid overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm lg:grid-cols-12 min-h-[600px] lg:h-[640px]">
-        {/* Left Member List */}
-        <aside
-          className={`flex flex-col border-r border-slate-100 lg:col-span-4 ${
-            mobileShowChat ? 'hidden lg:flex' : 'flex'
-          }`}
-        >
-          <div className="border-b border-slate-100 px-4 py-3">
-            <p className="text-xs font-bold text-slate-500">
-              Conversations ({otherUsers.length})
-            </p>
-          </div>
-          <div className="flex-1 overflow-y-auto divide-y divide-slate-100">
-            {otherUsers.map((user) => {
-              const lastMsg = messages
-                .filter(
-                  (m) =>
-                    (m.senderId === activeUser.id && m.receiverId === user.id) ||
-                    (m.senderId === user.id && m.receiverId === activeUser.id)
-                )
-                .sort((a, b) => b.createdAt - a.createdAt)[0];
+        {/* 2-Pane Classic Mail Layout */}
+        <div className="grid min-h-[540px] lg:h-[600px] lg:grid-cols-[290px_minmax(0,1fr)]">
+          {/* Left Conversations Pane */}
+          <aside
+            className={`flex flex-col border-r border-[#d4d4d4] ${
+              mobileShowChat ? 'hidden lg:flex' : 'flex'
+            }`}
+          >
+            <div className="border-b border-[#eeeeee] bg-[#fafafa] px-2.5 py-1.5 text-[11px] font-bold text-[#555555]">
+              Inbox
+            </div>
+            <div className="flex-1 overflow-y-auto divide-y divide-[#eeeeee]">
+              {otherUsers.map((user) => {
+                const pairMsgs = messages
+                  .filter(
+                    (m) =>
+                      (m.senderId === activeUser.id && m.receiverId === user.id) ||
+                      (m.senderId === user.id && m.receiverId === activeUser.id)
+                  )
+                  .sort((a, b) => b.createdAt - a.createdAt);
+                const lastMsg = pairMsgs[0];
+                const hasUnread = Boolean(lastMsg && lastMsg.senderId === user.id && user.id !== activePartnerId);
+                const isSelected = user.id === activePartnerId;
+                const isMatch = matchedIds.has(user.id);
 
-              const isSelected = user.id === activePartnerId;
-              const isMatch = matchedIds.has(user.id);
-
-              return (
-                <button
-                  key={user.id}
-                  type="button"
-                  onClick={() => {
-                    onSelectUser(user.id);
-                    setMobileShowChat(true);
-                  }}
-                  className={`flex w-full items-center gap-3 px-4 py-3.5 text-left transition-colors cursor-pointer ${
-                    isSelected ? 'bg-rose-50/70' : 'hover:bg-slate-50'
-                  }`}
-                >
-                  <Avatar
-                    src={user.avatar}
-                    name={user.name}
-                    className="h-12 w-12 rounded-full"
-                    online={isUserVisiblyOnline(user)}
-                  />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2">
-                      <p className="truncate text-sm font-bold text-slate-900">
-                        {user.name}
-                        {isMatch && (
-                          <span className="ml-1.5 text-xs" title="Mutual match">
-                            💖
+                return (
+                  <button
+                    key={user.id}
+                    type="button"
+                    onClick={() => {
+                      onSelectUser(user.id);
+                      setMobileShowChat(true);
+                    }}
+                    className={`flex w-full items-center gap-2.5 px-2.5 py-2 text-left transition-colors cursor-pointer ${
+                      isSelected
+                        ? 'bg-[#fff3f8] border-l-2 border-l-[#ff4d88]'
+                        : hasUnread
+                        ? 'bg-[#fff8fb] hover:bg-[#f5f5f5]'
+                        : 'hover:bg-[#f5f5f5]'
+                    }`}
+                  >
+                    <Avatar
+                      src={user.avatar}
+                      name={user.name}
+                      className="h-9 w-9 shrink-0 rounded-none border border-[#cccccc]"
+                      online={isUserVisiblyOnline(user)}
+                    />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <p className={`truncate text-[12px] ${hasUnread || isSelected ? 'font-bold text-[#0066cc]' : 'font-semibold text-[#333333]'}`}>
+                          {user.name}
+                          {isMatch && (
+                            <span className="ml-1 text-[10px]" title="Mutual match">
+                              💖
+                            </span>
+                          )}
+                        </p>
+                        {lastMsg && (
+                          <span className="shrink-0 text-[10px] text-[#777777] tabular-nums">
+                            {formatRelativeTime(lastMsg.createdAt)}
                           </span>
                         )}
+                      </div>
+                      <p className={`mt-0.5 truncate text-[11px] ${hasUnread ? 'font-bold text-[#222222]' : 'text-[#666666]'}`}>
+                        {lastMsg
+                          ? lastMsg.gift
+                            ? `${lastMsg.gift.emoji} Sent ${lastMsg.gift.name}`
+                            : lastMsg.kind === 'wink'
+                            ? '😉 Sent a Wink'
+                            : lastMsg.kind === 'flirt'
+                            ? `💘 ${lastMsg.text}`
+                            : lastMsg.text
+                          : `${user.city} · Start a conversation`}
                       </p>
-                      {lastMsg && (
-                        <span className="shrink-0 text-[11px] text-slate-400 tabular-nums">
-                          {formatRelativeTime(lastMsg.createdAt)}
-                        </span>
-                      )}
                     </div>
-                    <p className="mt-0.5 truncate text-xs text-slate-500">
-                      {lastMsg
-                        ? lastMsg.gift
-                          ? `${lastMsg.gift.emoji} Sent ${lastMsg.gift.name}`
-                          : lastMsg.kind === 'wink'
-                          ? '😉 Sent a Wink'
-                          : lastMsg.kind === 'flirt'
-                          ? `💘 ${lastMsg.text}`
-                          : lastMsg.text
-                        : `${user.city} · Start a conversation`}
-                    </p>
+                  </button>
+                );
+              })}
+            </div>
+          </aside>
+
+          {/* Right Thread Pane */}
+          <div
+            className={`flex flex-col min-h-0 ${
+              mobileShowChat ? 'flex' : 'hidden lg:flex'
+            }`}
+          >
+            {activePartner ? (
+              <>
+                <div className="flex items-center justify-between gap-2 border-b border-[#e0e0e0] bg-[#fafafa] px-3 py-2">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => setMobileShowChat(false)}
+                      aria-label="Back to conversations"
+                      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border border-[#cccccc] bg-white text-[#444444] lg:hidden cursor-pointer"
+                    >
+                      <ArrowLeft className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onViewProfile(activePartner.id)}
+                      className="flex items-center gap-2 min-w-0 text-left cursor-pointer"
+                    >
+                      <Avatar
+                        src={activePartner.avatar}
+                        name={activePartner.name}
+                        className="h-8 w-8 rounded-none border border-[#cccccc]"
+                        online={isUserVisiblyOnline(activePartner)}
+                      />
+                      <div className="min-w-0 leading-tight">
+                        <p className="truncate font-bold text-[#0066cc] hover:underline">
+                          {activePartner.name}, {activePartner.age}
+                        </p>
+                        <p className="truncate text-[10px] text-[#666666]">
+                          {activePartner.city} ·{' '}
+                          {isUserVisiblyOnline(activePartner) ? 'Online now' : 'Offline'}
+                        </p>
+                      </div>
+                    </button>
                   </div>
-                </button>
-              );
-            })}
-          </div>
-        </aside>
 
-        {/* Right Chat Window */}
-        <div
-          className={`flex flex-col lg:col-span-8 min-h-0 ${
-            mobileShowChat ? 'flex' : 'hidden lg:flex'
-          }`}
-        >
-          {activePartner ? (
-            <>
-              {/* Chat Header */}
-              <div className="flex items-center justify-between gap-3 border-b border-slate-100 px-4 py-3 sm:px-5">
-                <div className="flex items-center gap-3 min-w-0">
-                  <button
-                    type="button"
-                    onClick={() => setMobileShowChat(false)}
-                    aria-label="Back to conversations"
-                    className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-slate-600 hover:bg-slate-100 lg:hidden cursor-pointer"
-                  >
-                    <ArrowLeft className="h-5 w-5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onViewProfile(activePartner.id)}
-                    className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
-                  >
-                    <Avatar
-                      src={activePartner.avatar}
-                      name={activePartner.name}
-                      className="h-10 w-10 rounded-full"
-                      online={isUserVisiblyOnline(activePartner)}
-                    />
-                    <div className="min-w-0">
-                      <p className="truncate font-display text-base font-bold text-slate-900">
-                        {activePartner.name}, {activePartner.age}
-                      </p>
-                      <p className="truncate text-xs text-slate-500">
-                        {activePartner.city} ·{' '}
-                        {isUserVisiblyOnline(activePartner) ? 'Online now' : 'Offline'}
-                      </p>
-                    </div>
-                  </button>
-                </div>
-                <div className="relative flex items-center gap-2 shrink-0">
-                  <button
-                    type="button"
-                    onClick={() => onViewProfile(activePartner.id)}
-                    className="shrink-0 whitespace-nowrap rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
-                  >
-                    View Profile
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSafetyMenuOpen((prev) => !prev)}
-                    aria-label="Conversation safety options"
-                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
-                  >
-                    <MoreVertical className="h-4 w-4" />
-                  </button>
+                  <div className="relative flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => onViewProfile(activePartner.id)}
+                      className="rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-2.5 py-1 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
+                    >
+                      View Profile
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSafetyMenuOpen((prev) => !prev)}
+                      aria-label="Conversation safety options"
+                      className="flex h-7 w-7 items-center justify-center rounded-[2px] border border-[#bbbbbb] bg-white text-[#555555] hover:bg-[#f2f2f2] cursor-pointer"
+                    >
+                      <MoreVertical className="h-3.5 w-3.5" />
+                    </button>
 
-                  {safetyMenuOpen && (
-                    <div className="absolute right-0 top-10 z-20 w-44 overflow-hidden rounded-xl border border-slate-200 bg-white shadow-lg">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSafetyMenuOpen(false);
-                          onBlockUser(activePartner.id);
-                        }}
-                        className="flex w-full items-center gap-2 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-rose-50 hover:text-[#e11d48] cursor-pointer"
-                      >
-                        <Ban className="h-3.5 w-3.5" />
-                        🚫 Block User
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSafetyMenuOpen(false);
-                          onReportUser(activePartner.id);
-                        }}
-                        className="flex w-full items-center gap-2 border-t border-slate-100 px-3.5 py-2.5 text-left text-xs font-semibold text-slate-700 hover:bg-amber-50 hover:text-amber-700 cursor-pointer"
-                      >
-                        <AlertTriangle className="h-3.5 w-3.5" />
-                        ⚠️ Report Profile
-                      </button>
-                    </div>
-                  )}
-                </div>
-              </div>
-
-              {/* Messages List */}
-              <div className="flex-1 space-y-3 overflow-y-auto bg-[#f9f9fb] p-4 sm:p-5">
-                {threadMessages.length === 0 ? (
-                  <div className="flex h-full flex-col items-center justify-center text-center px-6">
-                    <Avatar
-                      src={activePartner.avatar}
-                      name={activePartner.name}
-                      className="h-16 w-16 rounded-full"
-                    />
-                    <p className="mt-3 font-display text-base font-bold text-slate-900">
-                      Break the ice with {activePartner.name.split(' ')[0]}
-                    </p>
-                    <p className="mt-1 max-w-xs text-xs text-slate-500">
-                      Send a friendly hello or tap one of the virtual gifts below to stand out!
-                    </p>
-                  </div>
-                ) : (
-                  threadMessages.map((msg) => {
-                    const isMine = msg.senderId === activeUser.id;
-                    const giftMeta = msg.gift
-                      ? GIFT_OPTIONS.find((g) => g.id === msg.gift?.id)
-                      : null;
-
-                    if (msg.gift && giftMeta) {
-                      return (
-                        <div
-                          key={msg.id}
-                          className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
+                    {safetyMenuOpen && (
+                      <div className="absolute right-0 top-8 z-20 w-40 overflow-hidden rounded-[2px] border border-[#cccccc] bg-white shadow-md">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSafetyMenuOpen(false);
+                            onBlockUser(activePartner.id);
+                          }}
+                          className="flex w-full items-center gap-1.5 px-3 py-2 text-left text-[11px] font-bold text-[#333333] hover:bg-[#fff8fb] hover:text-[#e11d48] cursor-pointer"
                         >
-                          <div
-                            className={`max-w-[290px] rounded-2xl border p-4 shadow-sm ${giftMeta.cardBg} ${giftMeta.cardBorder} ${giftMeta.cardText}`}
-                          >
-                            <div className="flex items-center gap-3">
-                              <span className="text-3xl leading-none" aria-hidden="true">
-                                {msg.gift.emoji}
-                              </span>
+                          <Ban className="h-3 w-3" />
+                          Block User
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSafetyMenuOpen(false);
+                            onReportUser(activePartner.id);
+                          }}
+                          className="flex w-full items-center gap-1.5 border-t border-[#eeeeee] px-3 py-2 text-left text-[11px] font-bold text-[#333333] hover:bg-amber-50 hover:text-amber-700 cursor-pointer"
+                        >
+                          <AlertTriangle className="h-3 w-3" />
+                          Report Profile
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Messages Stream */}
+                <div className="flex-1 space-y-2.5 overflow-y-auto bg-[#f7f7f7] p-3">
+                  {threadMessages.length === 0 ? (
+                    <div className="flex h-full flex-col items-center justify-center text-center px-4">
+                      <Avatar
+                        src={activePartner.avatar}
+                        name={activePartner.name}
+                        className="h-14 w-14 rounded-none border border-[#cccccc]"
+                      />
+                      <p className="mt-2 font-bold text-[#222222]">
+                        Break the ice with {activePartner.name.split(' ')[0]}
+                      </p>
+                      <p className="mt-0.5 max-w-xs text-[11px] text-[#666666]">
+                        Send a message or click one of the virtual gifts below!
+                      </p>
+                    </div>
+                  ) : (
+                    threadMessages.map((msg) => {
+                      const isMine = msg.senderId === activeUser.id;
+                      const giftMeta = msg.gift
+                        ? GIFT_OPTIONS.find((g) => g.id === msg.gift?.id)
+                        : null;
+
+                      if (msg.gift && giftMeta) {
+                        return (
+                          <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
+                            <div className={`max-w-[260px] rounded-[3px] border p-3 ${giftMeta.cardBg} ${giftMeta.cardBorder} ${giftMeta.cardText}`}>
+                              <div className="flex items-center gap-2.5">
+                                <span className="text-2xl leading-none" aria-hidden="true">
+                                  {msg.gift.emoji}
+                                </span>
+                                <div>
+                                  <p className="text-[10px] font-bold opacity-75">
+                                    {isMine ? 'You sent a gift' : 'Gift received'}
+                                  </p>
+                                  <p className="text-[13px] font-bold">{msg.gift.name}</p>
+                                </div>
+                              </div>
+                              <p className="mt-1.5 text-[11px] opacity-90">{msg.text}</p>
+                              <div className="mt-1.5 flex items-center justify-between text-[10px] opacity-70 tabular-nums">
+                                <span>🪙 {msg.gift.cost.toLocaleString()}</span>
+                                <span>{formatRelativeTime(msg.createdAt)}</span>
+                              </div>
+                            </div>
+                          </div>
+                        );
+                      }
+
+                      if (msg.kind === 'wink') {
+                        return (
+                          <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
+                            <div className="inline-flex items-center gap-2 rounded-[3px] border border-blue-200 bg-blue-50 px-3 py-2 text-[11px] font-bold text-blue-900">
+                              <span className="text-base" aria-hidden="true">😉</span>
                               <div>
-                                <p className="text-[11px] font-semibold opacity-75">
-                                  {isMine ? 'You sent a virtual gift' : 'Virtual gift received'}
-                                </p>
-                                <p className="font-display text-base font-extrabold leading-tight">
-                                  {msg.gift.name}
+                                <p>{msg.text}</p>
+                                <p className="text-[10px] font-normal text-blue-600 tabular-nums">
+                                  Free Wink · {formatRelativeTime(msg.createdAt)}
                                 </p>
                               </div>
                             </div>
-                            <p className="mt-2.5 text-xs opacity-90">{msg.text}</p>
-                            <div className="mt-2 flex items-center justify-between text-[11px] opacity-70 tabular-nums">
-                              <span>🪙 {msg.gift.cost.toLocaleString()} coins</span>
-                              <span>{formatRelativeTime(msg.createdAt)}</span>
+                          </div>
+                        );
+                      }
+
+                      if (msg.kind === 'flirt') {
+                        return (
+                          <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
+                            <div className="max-w-[270px] rounded-[3px] border border-[#f5c6df] bg-[#fff8fb] p-3 text-rose-950">
+                              <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#d62d66]">
+                                <span aria-hidden="true">💘</span>
+                                <span>Luv-Flirt</span>
+                              </div>
+                              <p className="mt-1 text-[12px] font-semibold">&ldquo;{msg.text}&rdquo;</p>
+                              <div className="mt-1.5 flex items-center justify-between text-[10px] text-rose-700/80 tabular-nums">
+                                <span>🪙 {msg.flirtCost ?? 10} Gold</span>
+                                <span>{formatRelativeTime(msg.createdAt)}</span>
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      );
-                    }
+                        );
+                      }
 
-                    if (msg.kind === 'wink') {
                       return (
-                        <div
-                          key={msg.id}
-                          className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
-                        >
-                          <div className="inline-flex items-center gap-2 rounded-2xl border border-blue-200 bg-blue-50 px-4 py-2.5 text-xs font-semibold text-blue-900 shadow-2xs">
-                            <span className="text-lg" aria-hidden="true">😉</span>
-                            <div>
-                              <p>{msg.text}</p>
-                              <p className="text-[10px] font-normal text-blue-600 tabular-nums">
-                                Free Wink · {formatRelativeTime(msg.createdAt)}
-                              </p>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    if (msg.kind === 'flirt') {
-                      return (
-                        <div
-                          key={msg.id}
-                          className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
-                        >
-                          <div className="max-w-[300px] rounded-2xl border border-rose-200 bg-gradient-to-br from-rose-50 via-pink-50 to-white p-4 text-rose-950 shadow-sm">
-                            <div className="flex items-center gap-2 text-xs font-extrabold text-[#e11d48]">
-                              <span className="text-lg" aria-hidden="true">💘</span>
-                              <span>Luv-Flirt</span>
-                            </div>
-                            <p className="mt-1.5 text-sm font-semibold leading-snug">
-                              &ldquo;{msg.text}&rdquo;
-                            </p>
-                            <div className="mt-2 flex items-center justify-between text-[10px] text-rose-700/80 tabular-nums">
-                              <span>🪙 {msg.flirtCost ?? 10} Gold</span>
-                              <span>{formatRelativeTime(msg.createdAt)}</span>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    }
-
-                    return (
-                      <div
-                        key={msg.id}
-                        className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}
-                      >
-                        <div
-                          className={`max-w-[78%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed shadow-sm ${
-                            isMine
-                              ? 'bg-[#2563eb] text-white rounded-br-md'
-                              : 'bg-white text-slate-800 border border-slate-200/70 rounded-bl-md'
-                          }`}
-                        >
-                          <p>{msg.text}</p>
-                          <p
-                            className={`mt-1 text-[10px] tabular-nums ${
-                              isMine ? 'text-blue-100' : 'text-slate-400'
+                        <div key={msg.id} className={`flex ${isMine ? 'justify-end' : 'justify-start'}`}>
+                          <div
+                            className={`max-w-[78%] rounded-[3px] border px-3 py-2 text-[12px] leading-snug ${
+                              isMine
+                                ? 'border-[#0052a3] bg-[#0066cc] text-white'
+                                : 'border-[#d4d4d4] bg-white text-[#333333]'
                             }`}
                           >
-                            {formatRelativeTime(msg.createdAt)}
-                          </p>
+                            <p>{msg.text}</p>
+                            <p className={`mt-1 text-[10px] tabular-nums ${isMine ? 'text-blue-100' : 'text-[#888888]'}`}>
+                              {formatRelativeTime(msg.createdAt)}
+                            </p>
+                          </div>
                         </div>
+                      );
+                    })
+                  )}
+
+                  {typingUserId === activePartner.id && (
+                    <div className="flex justify-start">
+                      <div className="rounded-[3px] border border-[#d4d4d4] bg-white px-3 py-1.5 text-[11px] text-[#666666]">
+                        {activePartner.name.split(' ')[0]} is typing...
                       </div>
-                    );
-                  })
-                )}
-
-                {typingUserId === activePartner.id && (
-                  <div className="flex justify-start">
-                    <div className="rounded-2xl rounded-bl-md border border-slate-200/70 bg-white px-4 py-2.5 text-xs font-medium text-slate-500">
-                      {activePartner.name.split(' ')[0]} is typing...
                     </div>
+                  )}
+                  <div ref={messagesEndRef} />
+                </div>
+
+                {/* Quick-Send Virtual Gifts Bar */}
+                <div className="border-t border-[#e0e0e0] bg-[#fafafa] px-2.5 py-2">
+                  <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                    <span className="inline-flex shrink-0 items-center gap-1 pr-1 text-[11px] font-bold text-[#555555]">
+                      <Gift className="h-3.5 w-3.5 text-[#d62d66]" />
+                      Gifts:
+                    </span>
+                    {GIFT_OPTIONS.map((gift) => (
+                      <button
+                        key={gift.id}
+                        type="button"
+                        onClick={() => onSendGift(activePartner.id, gift)}
+                        className="inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-[2px] border border-[#cccccc] bg-white px-2 py-1 text-[11px] font-bold text-[#333333] hover:border-[#ff4d88] hover:bg-[#fff8fb] cursor-pointer"
+                      >
+                        <span aria-hidden="true">{gift.emoji}</span>
+                        <span>{gift.name}</span>
+                        <span className="font-normal text-[#2a8a00] tabular-nums">
+                          ({gift.cost})
+                        </span>
+                      </button>
+                    ))}
                   </div>
-                )}
-                <div ref={messagesEndRef} />
-              </div>
-
-              {/* Quick-Send Virtual Gifts Bar */}
-              <div className="border-t border-slate-100 bg-white px-3 py-2.5 sm:px-4">
-                <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                  <span className="inline-flex shrink-0 items-center gap-1 pr-1 text-[11px] font-semibold text-slate-500">
-                    <Gift className="h-3.5 w-3.5 text-[#e11d48]" />
-                    Gifts:
-                  </span>
-                  {GIFT_OPTIONS.map((gift) => (
-                    <button
-                      key={gift.id}
-                      type="button"
-                      onClick={() => onSendGift(activePartner.id, gift)}
-                      className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-semibold text-slate-800 transition-colors hover:border-rose-300 hover:bg-rose-50 hover:text-[#e11d48] cursor-pointer"
-                    >
-                      <span aria-hidden="true">{gift.emoji}</span>
-                      <span>{gift.name}</span>
-                      <span className="text-slate-500 tabular-nums">({gift.cost})</span>
-                    </button>
-                  ))}
                 </div>
-              </div>
 
-              {/* Message Composer */}
-              {partnerRequiresMatch ? (
-                <div className="flex items-center justify-center gap-2 border-t border-slate-100 bg-amber-50 px-4 py-3.5 text-xs font-semibold text-amber-900">
-                  <Lock className="h-4 w-4 text-amber-600 shrink-0" />
-                  <span>
-                    {activePartner.name.split(' ')[0]} only accepts messages from Mutual Matches. Like them in Meet Me first!
-                  </span>
-                </div>
-              ) : (
-                <form
-                  onSubmit={handleSubmit}
-                  className="flex items-center gap-2 border-t border-slate-100 bg-white px-3 py-3 sm:px-4"
-                >
-                  <input
-                    type="text"
-                    value={draft}
-                    onChange={(e) => setDraft(e.target.value)}
-                    placeholder={`Message ${activePartner.name.split(' ')[0]}...`}
-                    className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:border-[#2563eb] focus:bg-white focus:outline-none focus:ring-2 focus:ring-blue-100"
-                  />
-                  <button
-                    type="submit"
-                    disabled={!draft.trim()}
-                    className={`inline-flex h-[42px] shrink-0 items-center gap-1.5 rounded-xl px-4 text-sm font-semibold transition-colors ${
-                      draft.trim()
-                        ? 'bg-[#e11d48] text-white hover:bg-rose-700 cursor-pointer'
-                        : 'bg-slate-100 text-slate-400 cursor-not-allowed'
-                    }`}
+                {/* Composer */}
+                {partnerRequiresMatch ? (
+                  <div className="flex items-center justify-center gap-1.5 border-t border-[#d4d4d4] bg-amber-50 px-3 py-2.5 text-[11px] font-bold text-amber-900">
+                    <Lock className="h-3.5 w-3.5 text-amber-600 shrink-0" />
+                    <span>
+                      {activePartner.name.split(' ')[0]} only accepts messages from Mutual Matches. Like them in Meet Me first!
+                    </span>
+                  </div>
+                ) : (
+                  <form
+                    onSubmit={handleSubmit}
+                    className="flex items-center gap-2 border-t border-[#d4d4d4] bg-white px-2.5 py-2"
                   >
-                    <Send className="h-4 w-4" />
-                    <span className="hidden sm:inline">Send</span>
-                  </button>
-                </form>
-              )}
-            </>
-          ) : (
-            <div className="flex h-full items-center justify-center p-6 text-sm text-slate-500">
-              Select a member on the left to start chatting.
-            </div>
-          )}
+                    <input
+                      ref={composerRef}
+                      type="text"
+                      value={draft}
+                      onChange={(e) => setDraft(e.target.value)}
+                      placeholder={`Write a message to ${activePartner.name.split(' ')[0]}...`}
+                      className="flex-1 rounded-[2px] border border-[#bbbbbb] bg-white px-2.5 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+                    />
+                    <button
+                      type="submit"
+                      disabled={!draft.trim()}
+                      className={`inline-flex shrink-0 items-center gap-1 rounded-[2px] border px-3.5 py-1.5 text-[11px] font-bold ${
+                        draft.trim()
+                          ? 'border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer'
+                          : 'border-[#cccccc] bg-[#e6e6e6] text-[#999999] cursor-not-allowed'
+                      }`}
+                    >
+                      <Send className="h-3.5 w-3.5" />
+                      Send
+                    </button>
+                  </form>
+                )}
+              </>
+            ) : (
+              <div className="flex h-full items-center justify-center p-6 text-[12px] text-[#777777]">
+                Select a conversation on the left to start chatting.
+              </div>
+            )}
+          </div>
         </div>
       </div>
     </section>
