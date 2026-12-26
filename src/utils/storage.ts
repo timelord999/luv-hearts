@@ -19,7 +19,34 @@ export const DEFAULT_PRIVACY: PrivacySettings = {
   allowAnyoneToBuyPet: true,
   minPetBuyCashThreshold: 10000,
   whoCanMessage: 'everyone',
+  hiddenFromDiscover: false,
 };
+
+const SEED_DISTANCES_KM: Record<string, number> = {
+  u_chloe: 3,
+  u_marcus: 18,
+  u_priya: 12,
+  u_oliver: 29,
+  u_sophie: 8,
+  u_tariq: 5,
+};
+
+export function getMemberDistanceKm(user: UserProfile, viewer?: UserProfile): number {
+  if (typeof user.distanceKm === 'number' && user.distanceKm >= 0) {
+    return user.distanceKm;
+  }
+  if (viewer && viewer.city.trim().toLowerCase() === user.city.trim().toLowerCase()) {
+    return 4;
+  }
+  if (user.id in SEED_DISTANCES_KM) {
+    return SEED_DISTANCES_KM[user.id];
+  }
+  let hash = 0;
+  for (let i = 0; i < user.id.length; i += 1) {
+    hash = (hash * 31 + user.id.charCodeAt(i)) % 95;
+  }
+  return hash + 3;
+}
 
 export function getUserPrivacy(user: UserProfile): PrivacySettings {
   return {

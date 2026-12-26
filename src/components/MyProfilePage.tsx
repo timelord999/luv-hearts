@@ -757,6 +757,42 @@ export function MyProfilePage({
                 </button>
               </div>
 
+              {/* Toggle 1b: Hide profile from Discover */}
+              <div className="flex items-center justify-between gap-4 py-3.5">
+                <div>
+                  <p className="text-sm font-bold text-slate-900">
+                    Hide profile from Discover
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    Turn on to pause appearing in the Discover match deck while keeping your account active.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={Boolean(privacy.hiddenFromDiscover)}
+                  onClick={() => {
+                    const next = !Boolean(privacy.hiddenFromDiscover);
+                    updatePrivacy({ hiddenFromDiscover: next });
+                    onNotify(
+                      next
+                        ? 'Your profile is now hidden from Discover.'
+                        : 'Your profile is now visible in Discover.',
+                      'info'
+                    );
+                  }}
+                  className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e11d48]/40 ${
+                    privacy.hiddenFromDiscover ? 'bg-[#e11d48]' : 'bg-slate-300'
+                  }`}
+                >
+                  <span
+                    className={`inline-block h-5 w-5 rounded-full bg-white shadow-sm transition-transform ${
+                      privacy.hiddenFromDiscover ? 'translate-x-6' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+
               {/* Toggle 2: Allow Anyone to Buy Me as a Pet */}
               <div className="py-3.5 space-y-3">
                 <div className="flex items-center justify-between gap-4">

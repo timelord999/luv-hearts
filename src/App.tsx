@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Heart, MessageCircle, RotateCcw, ShieldCheck, X } from 'lucide-react';
 import { AccountModal } from './components/AccountModal';
+import { ActivityViewsPage } from './components/ActivityViewsPage';
+import { AppShell, type PrimarySectionId } from './components/AppShell';
 import { Avatar } from './components/Avatar';
 import { BrowsePage } from './components/BrowsePage';
 import { CoinStoreModal } from './components/CoinStoreModal';
 import { FlirtModal } from './components/FlirtModal';
 import { FriendRequestsPage } from './components/FriendRequestsPage';
-import { Header, type HeaderNotification, type SubNavItem } from './components/Header';
-import { HomeDashboard } from './components/HomeDashboard';
-import { LuvPage } from './components/LuvPage';
+import type { HeaderNotification, SubNavItem } from './components/Header';
 import { MeetMePage } from './components/MeetMePage';
 import { MessagesPage } from './components/MessagesPage';
 import { MyProfilePage } from './components/MyProfilePage';
@@ -20,7 +20,7 @@ import { SendLuvModal } from './components/SendLuvModal';
 import { TierBadge } from './components/TierBadge';
 import { Toast, type ToastMessage } from './components/Toast';
 import { UserProfilePage } from './components/UserProfilePage';
-import { ViewedMePage } from './components/ViewedMePage';
+import { VirtualGiftsPage } from './components/VirtualGiftsPage';
 import {
   ANON_LUV_GOLD_COST,
   DAILY_FREE_LUV_LIMIT,
@@ -74,9 +74,23 @@ export const STRIPE_PAYMENT_LINKS: StripePaymentLinks = {
 };
 
 const SESSION_STORAGE_KEY = 'luv_hearts_logged_in_v1';
+const THEME_STORAGE_KEY = 'luv_hearts_theme_v1';
+
+export type AppTheme = 'dark' | 'light';
+
+function loadInitialTheme(): AppTheme {
+  try {
+    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    if (saved === 'light' || saved === 'dark') return saved;
+  } catch {
+    // ignore storage errors
+  }
+  return 'dark';
+}
 
 export default function App() {
   const [state, setState] = useState<AppState>(() => loadAppState());
+  const [theme, setTheme] = useState<AppTheme>(() => loadInitialTheme());
   const [isLoggedIn, setIsLoggedIn] = useState<boolean>(() => {
     try {
       return window.localStorage.getItem(SESSION_STORAGE_KEY) === 'true';
@@ -84,7 +98,23 @@ export default function App() {
       return false;
     }
   });
-  const [activeTab, setActiveTab] = useState<TopTabId>('home');
+  const [activeTab, setActiveTab] = useState<TopTabId>('pets');
+
+  useEffect(() => {
+    const root = document.documentElement;
+    root.classList.remove('dark', 'light');
+    root.classList.add(theme);
+    root.dataset.theme = theme;
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, theme);
+    } catch {
+      // ignore storage errors
+    }
+  }, [theme]);
+
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'dark' ? 'light' : 'dark'));
+  }, []);
   const [subTabs, setSubTabs] = useState<{
     home: HomeSubTab;
     browse: BrowseSubTab;
@@ -98,7 +128,7 @@ export default function App() {
     browse: 'all',
     meet: 'play',
     luv: 'received',
-    pets: 'my-pets',
+    pets: 'home',
     messages: 'inbox',
     profile: 'view',
   });
@@ -247,7 +277,6 @@ export default function App() {
   const userSwipes = state.swipes[activeUser.id] ?? {};
   const wishListIds = state.wishLists[activeUser.id] ?? [];
   const dailyBonusAvailable = activeUser.lastDailyBonusDate !== getTodayKey();
-  const freeLuvRemaining = getDailyLuvRemaining(activeUser);
 
   const blockedUserIds = useMemo(
     () => state.blockedUsers[activeUser.id] ?? [],
@@ -463,13 +492,14 @@ export default function App() {
     [notifications]
   );
 
-  const unreadMessageCount = useMemo(
-    () =>
-      visibleMessages.filter(
-        (m) => m.receiverId === activeUser.id && m.createdAt > lastReadAt
-      ).length,
-    [visibleMessages, activeUser.id, lastReadAt]
-  );
+  const unreadMessageCount = useMemo(() => {
+    const readMap = state.lastReadByPair ?? {};
+    return visibleMessages.filter((m) => {
+      if (m.receiverId !== activeUser.id) return false;
+      const lastRead = readMap[`${activeUser.id}:${m.senderId}`] ?? 0;
+      return m.createdAt > lastRead;
+    }).length;
+  }, [visibleMessages, activeUser.id, state.lastReadByPair]);
 
   const subNavItems = useMemo<SubNavItem[]>(() => {
     switch (activeTab) {
@@ -503,7 +533,7 @@ export default function App() {
       case 'pets':
         return [
           { id: 'my-pets', label: 'My Pets', badge: myPetsCount },
-          { id: 'buy-pets', label: 'Buy Pets' },
+          { id: 'buy-pets', label: 'Browse Pets' },
           { id: 'wish-list', label: 'Wish List', badge: wishListIds.length },
           { id: 'wishers', label: 'Wishers', badge: wishersForActiveCount },
           { id: 'top-pets', label: 'Top Pets' },
@@ -541,9 +571,112 @@ export default function App() {
     activeUser.gallery.length,
   ]);
 
-  function handleSelectTopTab(tab: TopTabId) {
+  function handleSelectSection(section: PrimarySectionId) {
     setViewingUserId(null);
-    setActiveTab(tab);
+    switch (section) {
+      case 'discover':
+        setActiveTab('meet');
+        setSubTabs((prev) => ({ ...prev, meet: 'play' }));
+        break;
+      case 'browse':
+        setActiveTab('browse');
+        setSubTabs((prev) => ({ ...prev, browse: 'all' }));
+        break;
+      case 'friends':
+        setActiveTab('home');
+        setSubTabs((prev) => ({ ...prev, home: 'requests' }));
+        break;
+      case 'messages':
+        setActiveTab('messages');
+        setSubTabs((prev) => ({ ...prev, messages: 'inbox' }));
+        break;
+      case 'views':
+        setActiveTab('home');
+        setSubTabs((prev) => ({ ...prev, home: 'viewed' }));
+        break;
+      case 'gifts':
+        setActiveTab('luv');
+        setSubTabs((prev) => ({ ...prev, luv: 'received' }));
+        break;
+      case 'pets':
+        setActiveTab('pets');
+        setSubTabs((prev) => ({ ...prev, pets: 'home' }));
+        break;
+      case 'profile':
+        setActiveTab('profile');
+        setSubTabs((prev) => ({ ...prev, profile: 'edit' }));
+        break;
+    }
+  }
+
+  function handleToggleOnlineStatus() {
+    const currentlyVisible = isUserVisiblyOnline(activeUser);
+    const nextOnline = !currentlyVisible;
+    setState((prev) => ({
+      ...prev,
+      users: prev.users.map((u) => {
+        if (u.id !== prev.activeUserId) return u;
+        const currentPrivacy = getUserPrivacy(u);
+        return {
+          ...u,
+          online: nextOnline,
+          lastActiveAt: Date.now(),
+          privacy: { ...currentPrivacy, showOnlineStatus: nextOnline },
+        };
+      }),
+    }));
+    notify(
+      nextOnline ? 'You are now Online.' : 'Hidden mode enabled — you appear offline.',
+      'info'
+    );
+  }
+
+  function markThreadRead(partnerId: string) {
+    const key = `${activeUser.id}:${partnerId}`;
+    setState((prev) => ({
+      ...prev,
+      lastReadByPair: {
+        ...(prev.lastReadByPair ?? {}),
+        [key]: Date.now(),
+      },
+    }));
+  }
+
+  function handleSelectChatUser(partnerId: string) {
+    setSelectedChatUserId(partnerId);
+    markThreadRead(partnerId);
+  }
+
+  function handleToggleMessageReaction(messageId: string, emoji: string) {
+    setState((prev) => {
+      const uid = prev.activeUserId;
+      return {
+        ...prev,
+        messages: prev.messages.map((m) => {
+          if (m.id !== messageId) return m;
+          const current = { ...(m.reactions ?? {}) };
+          const list = current[emoji] ?? [];
+          if (list.includes(uid)) {
+            const nextList = list.filter((id) => id !== uid);
+            if (nextList.length === 0) delete current[emoji];
+            else current[emoji] = nextList;
+          } else {
+            current[emoji] = [...list, uid];
+          }
+          return { ...m, reactions: current };
+        }),
+      };
+    });
+  }
+
+  function handleAddDemoCoins(amount: number) {
+    setState((prev) => ({
+      ...prev,
+      users: prev.users.map((u) =>
+        u.id === prev.activeUserId ? { ...u, coins: u.coins + amount } : u
+      ),
+    }));
+    notify(`Added +${amount.toLocaleString()} Demo Coins to your balance!`, 'success');
   }
 
   function handleSelectSubTab(subTabId: string) {
@@ -596,6 +729,7 @@ export default function App() {
 
   function handleOpenChat(targetId: string) {
     setSelectedChatUserId(targetId);
+    markThreadRead(targetId);
     setActiveTab('messages');
     setSubTabs((prev) => ({ ...prev, messages: 'inbox' }));
     setLatestMatchUserId(null);
@@ -1576,16 +1710,16 @@ export default function App() {
         u.id === targetUser.id ? { ...u, online: true, lastActiveAt: now } : u
       ),
     }));
-    setActiveTab('home');
-    setSubTabs((prev) => ({ ...prev, home: 'feed' }));
+    setActiveTab('pets');
+    setSubTabs((prev) => ({ ...prev, pets: 'home' }));
     setViewingUserId(null);
     setIsLoggedIn(true);
     notify(`Welcome back, ${targetUser.name}!`, 'success');
   }
 
   function handleEnterDemo() {
-    setActiveTab('home');
-    setSubTabs((prev) => ({ ...prev, home: 'feed' }));
+    setActiveTab('pets');
+    setSubTabs((prev) => ({ ...prev, pets: 'home' }));
     setViewingUserId(null);
     setIsLoggedIn(true);
     notify(`Signed in as ${activeUser.name} (Instant Demo Mode)!`, 'success');
@@ -1648,13 +1782,13 @@ export default function App() {
   function handleResetDemoData() {
     const fresh = resetAppState();
     setState(fresh);
-    setActiveTab('home');
+    setActiveTab('pets');
     setSubTabs({
-      home: 'feed',
+      home: 'viewed',
       browse: 'all',
       meet: 'play',
       luv: 'received',
-      pets: 'my-pets',
+      pets: 'home',
       messages: 'inbox',
       profile: 'view',
     });
@@ -1747,28 +1881,30 @@ export default function App() {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#f4f4f6] text-slate-900">
-      <Header
+    <>
+      <AppShell
         activeTab={activeTab}
         activeSubTab={subTabs[activeTab]}
         subNavItems={subNavItems}
-        onSelectTab={handleSelectTopTab}
+        onSelectSection={handleSelectSection}
         onSelectSubTab={handleSelectSubTab}
         onGoToProfileSubTab={(sub) => handleGoToTab('profile', sub)}
         activeUser={activeUser}
+        allUsers={visibleUsers}
+        onViewProfile={handleViewProfile}
+        onToggleOnlineStatus={handleToggleOnlineStatus}
         unreadMessageCount={unreadMessageCount}
+        pendingFriendsCount={pendingIncomingRequestsCount}
+        profileViewsCount={myVisitsCount}
         notifications={notifications}
         unreadNotificationCount={unreadNotificationCount}
         onMarkNotificationsRead={handleMarkNotificationsRead}
         onOpenAccountModal={() => setAccountModalOpen(true)}
         onOpenCoinStore={() => setCoinStoreOpen(true)}
-        freeLuvRemaining={freeLuvRemaining}
-        onGoToLuv={() => handleGoToTab('luv', 'received')}
-        onGoToMessages={() => handleGoToTab('messages', 'inbox')}
         onLogout={handleLogout}
-      />
-
-      <main className="mx-auto w-full max-w-7xl flex-1 px-3 py-4 sm:px-5 sm:py-5">
+        theme={theme}
+        onToggleTheme={handleToggleTheme}
+      >
         {reportBanner && (
           <div
             role="status"
@@ -1827,37 +1963,22 @@ export default function App() {
           />
         ) : (
           <>
-            {/* HOME */}
-            {activeTab === 'home' && subTabs.home === 'feed' && (
-              <HomeDashboard
-                appState={state}
+            {/* ACTIVITY & PROFILE VIEWS */}
+            {activeTab === 'home' && subTabs.home !== 'requests' && (
+              <ActivityViewsPage
+                key={subTabs.home}
+                initialTab={subTabs.home === 'luvs' ? 'likes' : 'visitors'}
                 activeUser={activeUser}
                 users={visibleUsers}
                 usersById={usersById}
-                posts={visiblePosts}
                 visits={visibleVisits}
-                friendRequests={state.friendRequests}
-                userSwipes={userSwipes}
-                latestMatchUser={latestMatchUser}
-                onDismissMatchBanner={() => setLatestMatchUserId(null)}
-                onSwipe={handleSwipe}
-                onCreatePost={(text) => handleCreatePost(text)}
-                onToggleLike={handleTogglePostLike}
-                onAddFeedComment={handleAddFeedComment}
+                luvs={visibleLuvs}
+                matches={state.matches}
+                swipes={state.swipes}
                 onViewProfile={handleViewProfile}
                 onOpenChat={handleOpenChat}
-                onGoToTab={handleGoToTab}
-                getUserLuvCount={getUserLuvCount}
+                onSwipeLikeBack={(id) => handleSwipe(id, 'like')}
                 onOpenSendLuv={setLuvTargetId}
-              />
-            )}
-            {activeTab === 'home' && subTabs.home === 'viewed' && (
-              <ViewedMePage
-                visits={visibleVisits}
-                usersById={usersById}
-                activeUser={activeUser}
-                onViewProfile={handleViewProfile}
-                onOpenChat={handleOpenChat}
               />
             )}
             {activeTab === 'home' && subTabs.home === 'requests' && (
@@ -1871,19 +1992,6 @@ export default function App() {
                 onOpenChat={handleOpenChat}
               />
             )}
-            {activeTab === 'home' && subTabs.home === 'luvs' && (
-              <LuvPage
-                activeSubTab="received"
-                onChangeSubTab={(s) => handleGoToTab('luv', s)}
-                luvs={visibleLuvs}
-                visibleUsers={visibleUsers}
-                usersById={usersById}
-                activeUser={activeUser}
-                onOpenSendLuv={setLuvTargetId}
-                onViewProfile={handleViewProfile}
-                onResetDailyLuvs={handleResetDailyLuvs}
-              />
-            )}
 
             {/* BROWSE */}
             {activeTab === 'browse' && (
@@ -1892,11 +2000,13 @@ export default function App() {
                 users={visibleUsers}
                 activeUser={activeUser}
                 wishListIds={wishListIds}
+                friendRequests={state.friendRequests}
                 selectedInterest={selectedInterest}
                 onClearInterest={() => setSelectedInterest(null)}
                 onSelectInterest={handleSelectInterestTag}
                 onViewProfile={handleViewProfile}
                 onOpenChat={handleOpenChat}
+                onSendFriendRequest={handleSendFriendRequest}
                 onBuyPet={handleBuyPet}
                 onBuyAgainPet={handleBuyAgainPet}
                 onToggleWishList={handleToggleWishList}
@@ -1946,18 +2056,16 @@ export default function App() {
                 <Heart className="h-5 w-5 fill-[#e11d48] text-[#e11d48]" />
               )}
 
-            {/* LUV CENTER */}
+            {/* VIRTUAL GIFTS & COINS */}
             {activeTab === 'luv' && (
-              <LuvPage
-                activeSubTab={subTabs.luv}
-                onChangeSubTab={(s) => setSubTabs((prev) => ({ ...prev, luv: s }))}
-                luvs={visibleLuvs}
-                visibleUsers={visibleUsers}
-                usersById={usersById}
+              <VirtualGiftsPage
                 activeUser={activeUser}
-                onOpenSendLuv={setLuvTargetId}
+                users={visibleUsers}
+                usersById={usersById}
+                messages={visibleMessages}
+                onSendGift={handleSendGift}
+                onAddDemoCoins={handleAddDemoCoins}
                 onViewProfile={handleViewProfile}
-                onResetDailyLuvs={handleResetDailyLuvs}
               />
             )}
 
@@ -1986,6 +2094,8 @@ export default function App() {
                 onClaimDailyBonus={handleClaimDailyBonus}
                 onSelectInterest={handleSelectInterestTag}
                 onGoToTab={handleGoToTab}
+                onUpdateProfile={handleUpdateProfile}
+                theme={theme}
               />
             )}
 
@@ -2047,11 +2157,13 @@ export default function App() {
                 activeUser={activeUser}
                 messages={visibleMessages}
                 matches={state.matches}
+                lastReadByPair={state.lastReadByPair ?? {}}
                 selectedUserId={selectedChatUserId}
                 typingUserId={typingUserId}
-                onSelectUser={setSelectedChatUserId}
+                onSelectUser={handleSelectChatUser}
                 onSendMessage={handleSendMessage}
                 onSendGift={handleSendGift}
+                onToggleReaction={handleToggleMessageReaction}
                 onViewProfile={handleViewProfile}
                 onBlockUser={handleBlockUser}
                 onReportUser={setReportTargetId}
@@ -2107,32 +2219,56 @@ export default function App() {
             )}
           </>
         )}
-      </main>
-
       {/* Footer */}
-      <footer className="mt-10 border-t border-slate-200 bg-white">
-        <div className="mx-auto flex max-w-7xl flex-col gap-3 px-4 py-5 text-xs text-slate-500 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <footer
+        className={
+          activeTab === 'pets'
+            ? theme === 'dark'
+              ? 'border-t border-[#2a2d34] bg-[#17191d] pb-16 lg:pb-0'
+              : 'border-t border-[#e2e8f0] bg-white pb-16 lg:pb-0'
+            : theme === 'dark'
+              ? 'mt-10 border-t border-[#2a2d34] bg-[#1c1e22] rounded-xl'
+              : 'mt-10 border-t border-[#e2e8f0] bg-white rounded-xl'
+        }
+      >
+        <div
+          className={`flex flex-col gap-3 px-4 py-4 text-xs sm:flex-row sm:items-center sm:justify-between ${
+            activeTab === 'pets' ? 'mx-auto max-w-[1160px]' : ''
+          } ${theme === 'dark' ? 'text-[#94a3b8]' : 'text-slate-600'}`}
+        >
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <span className="font-display font-bold text-slate-800">💖 Luv-Hearts</span>
+            <span
+              className={`font-display font-bold ${
+                theme === 'dark' ? 'text-[#f1f5f9]' : 'text-[#0f172a]'
+              }`}
+            >
+              Luv-hearts
+            </span>
             <span aria-hidden="true">·</span>
-            <span>All profiles, Pet Cash, Gold, badges, messages, and photos save locally in your browser.</span>
+            <span>All profiles, Pet Cash, Coins, badges, messages, and photos save locally in your browser.</span>
           </div>
 
           <div className="flex items-center gap-2">
             {confirmReset ? (
               <>
-                <span className="font-medium text-slate-700">Reset all local data?</span>
+                <span className={`font-medium ${theme === 'dark' ? 'text-[#f1f5f9]' : 'text-[#0f172a]'}`}>
+                  Reset all local data?
+                </span>
                 <button
                   type="button"
                   onClick={handleResetDemoData}
-                  className="rounded-lg bg-[#e11d48] px-3 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 cursor-pointer"
+                  className="rounded-lg bg-[#e11d48] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#be123c] cursor-pointer"
                 >
                   Confirm Reset
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(false)}
-                  className="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold cursor-pointer ${
+                    theme === 'dark'
+                      ? 'border-[#2a2d34] bg-[#1c1e22] text-[#f1f5f9] hover:bg-[#25282e]'
+                      : 'border-[#e2e8f0] bg-white text-[#0f172a] hover:bg-slate-50'
+                  }`}
                 >
                   Cancel
                 </button>
@@ -2142,14 +2278,22 @@ export default function App() {
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-blue-200 hover:bg-blue-50 hover:text-[#2563eb] cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    theme === 'dark'
+                      ? 'border-[#2a2d34] bg-[#1c1e22] text-[#f1f5f9] hover:bg-[#25282e]'
+                      : 'border-[#e2e8f0] bg-white text-[#0f172a] hover:border-rose-200 hover:bg-[#fff1f2] hover:text-[#be123c]'
+                  }`}
                 >
                   View Welcome Page
                 </button>
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 transition-colors hover:border-rose-200 hover:bg-rose-50 hover:text-[#e11d48] cursor-pointer"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
+                    theme === 'dark'
+                      ? 'border-[#2a2d34] bg-[#1c1e22] text-[#f1f5f9] hover:border-rose-500/50 hover:text-rose-400'
+                      : 'border-[#e2e8f0] bg-white text-[#0f172a] hover:border-rose-200 hover:bg-[#fff1f2] hover:text-[#e11d48]'
+                  }`}
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
                   Reset Demo Data
@@ -2159,6 +2303,7 @@ export default function App() {
           </div>
         </div>
       </footer>
+      </AppShell>
 
       {/* Modals */}
 
@@ -2208,6 +2353,6 @@ export default function App() {
       />
 
       <Toast toast={toast} onDismiss={() => setToast(null)} />
-    </div>
+    </>
   );
 }

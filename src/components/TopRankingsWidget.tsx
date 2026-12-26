@@ -23,6 +23,7 @@ interface TopRankingsWidgetProps {
   onViewProfile: (userId: string) => void;
   onBuyPet: (userId: string) => void;
   onBuyAgainPet: (userId: string) => void;
+  dark?: boolean;
 }
 
 type RankMetric = 'value' | 'assets';
@@ -36,6 +37,7 @@ export function TopRankingsWidget({
   onViewProfile,
   onBuyPet,
   onBuyAgainPet,
+  dark = false,
 }: TopRankingsWidgetProps) {
   const [metric, setMetric] = useState<RankMetric>('value');
   const [scope, setScope] = useState<RankScope>('global');
@@ -117,30 +119,61 @@ export function TopRankingsWidget({
   const showingTo = Math.min(startIdx + pageRows.length, eligibleRows.length);
   const selectedCountryMeta = getCountryMeta(selectedCountry);
 
+  const activeFilterBtn = dark
+    ? 'border-[#22c55e] bg-[#22c55e] text-[#052e16]'
+    : 'border-[#e11d48] bg-[#e11d48] text-white';
+  const inactiveFilterBtn = dark
+    ? 'border-[#2a2d34] bg-[#121316] text-[#94a3b8] hover:bg-[#25282e] hover:text-[#f1f5f9]'
+    : 'border-slate-200 bg-white text-slate-700 hover:bg-[#fff1f2] hover:text-[#be123c]';
+
   return (
-    <div className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white text-[12px] text-[#333333]">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
-        <span className="text-[12px] font-bold text-[#222222]">
+    <div
+      className={`overflow-hidden rounded-lg border text-xs ${
+        dark
+          ? 'border-[#2a2d34] bg-[#1c1e22] text-[#f1f5f9]'
+          : 'border-[#e2e8f0] bg-white text-[#0f172a] shadow-2xs rounded-xl'
+      }`}
+    >
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-3 ${
+          dark
+            ? 'border-[#2a2d34] bg-[#1c1e22]'
+            : 'border-[#e2e8f0] bg-white'
+        }`}
+      >
+        <span
+          className={`font-display text-sm font-bold ${
+            dark ? 'text-[#f1f5f9]' : 'text-[#0f172a]'
+          }`}
+        >
           Top 10,000 Leaderboards
         </span>
-        <span className="text-[11px] font-normal text-[#777777]">
+        <span
+          className={`text-[11px] font-medium ${
+            dark ? 'text-[#94a3b8]' : 'text-slate-500'
+          }`}
+        >
           Liquidity-verified · Updates live
         </span>
       </div>
 
-      {/* Tagged Filter Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#dcdcdc] bg-[#f7f7f7] px-2.5 py-2">
-        <div className="flex items-center gap-1">
+      {/* Filter Controls */}
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 border-b px-4 py-2.5 ${
+          dark
+            ? 'border-[#2a2d34] bg-[#17191d]'
+            : 'border-[#e2e8f0] bg-[#f8fafc]'
+        }`}
+      >
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
               setMetric('value');
               setPage(1);
             }}
-            className={`rounded-[2px] border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-              metric === 'value'
-                ? 'border-[#d62d66] bg-[#ff4d88] text-white'
-                : 'border-[#c4c4c4] bg-white text-[#444444] hover:bg-slate-50'
+            className={`rounded-md border px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+              metric === 'value' ? activeFilterBtn : inactiveFilterBtn
             }`}
           >
             By Value
@@ -151,27 +184,23 @@ export function TopRankingsWidget({
               setMetric('assets');
               setPage(1);
             }}
-            className={`rounded-[2px] border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-              metric === 'assets'
-                ? 'border-[#d62d66] bg-[#ff4d88] text-white'
-                : 'border-[#c4c4c4] bg-white text-[#444444] hover:bg-slate-50'
+            className={`rounded-md border px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+              metric === 'assets' ? activeFilterBtn : inactiveFilterBtn
             }`}
           >
             By Assets
           </button>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
               setScope('global');
               setPage(1);
             }}
-            className={`rounded-[2px] border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-              scope === 'global'
-                ? 'border-[#d62d66] bg-[#ff4d88] text-white'
-                : 'border-[#c4c4c4] bg-white text-[#444444] hover:bg-slate-50'
+            className={`rounded-md border px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+              scope === 'global' ? activeFilterBtn : inactiveFilterBtn
             }`}
           >
             Global
@@ -182,10 +211,8 @@ export function TopRankingsWidget({
               setScope('country');
               setPage(1);
             }}
-            className={`rounded-[2px] border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-              scope === 'country'
-                ? 'border-[#d62d66] bg-[#ff4d88] text-white'
-                : 'border-[#c4c4c4] bg-white text-[#444444] hover:bg-slate-50'
+            className={`rounded-md border px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+              scope === 'country' ? activeFilterBtn : inactiveFilterBtn
             }`}
           >
             Country
@@ -196,10 +223,8 @@ export function TopRankingsWidget({
               setScope('friends');
               setPage(1);
             }}
-            className={`rounded-[2px] border px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
-              scope === 'friends'
-                ? 'border-[#d62d66] bg-[#ff4d88] text-white'
-                : 'border-[#c4c4c4] bg-white text-[#444444] hover:bg-slate-50'
+            className={`rounded-md border px-3 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+              scope === 'friends' ? activeFilterBtn : inactiveFilterBtn
             }`}
           >
             Friends
@@ -213,7 +238,11 @@ export function TopRankingsWidget({
                 setSelectedCountry(e.target.value);
                 setPage(1);
               }}
-              className="ml-1 rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1 text-[11px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+              className={`ml-1 rounded-md border px-2 py-1.5 text-[11px] font-medium focus:outline-none ${
+                dark
+                  ? 'border-[#2a2d34] bg-[#121316] text-[#f1f5f9] focus:border-[#22c55e]'
+                  : 'border-slate-200 bg-white text-slate-800 focus:border-[#e11d48]'
+              }`}
             >
               {countryOptions.map((c) => (
                 <option key={c.code} value={c.code}>
@@ -225,23 +254,34 @@ export function TopRankingsWidget({
         </div>
       </div>
 
-      {/* Compact Tagged Data Table */}
+      {/* Data Table */}
       <div className="overflow-x-auto">
-        <table className="w-full border-collapse text-left text-[12px]">
+        <table className="w-full border-collapse text-left text-xs">
           <thead>
-            <tr className="border-b border-[#cccccc] bg-[#f0f0f0] text-[11px] font-bold text-[#555555]">
-              <th className="w-[52px] px-2.5 py-1.5">Rank</th>
-              <th className="px-2.5 py-1.5">Member</th>
-              <th className="px-2.5 py-1.5 text-right">
+            <tr
+              className={`border-b text-[11px] font-semibold ${
+                dark
+                  ? 'border-[#2a2d34] bg-[#17191d] text-[#94a3b8]'
+                  : 'border-slate-200 bg-slate-50 text-slate-500'
+              }`}
+            >
+              <th className="w-[60px] px-4 py-2">Rank</th>
+              <th className="px-4 py-2">Member</th>
+              <th className="px-4 py-2 text-right">
                 {metric === 'assets' ? 'Assets / Value' : 'Value / Assets'}
               </th>
-              <th className="w-[88px] px-2.5 py-1.5 text-right">Action</th>
+              <th className="w-[104px] px-4 py-2 text-right">Action</th>
             </tr>
           </thead>
-          <tbody className="divide-y divide-[#eeeeee]">
+          <tbody className={dark ? 'divide-y divide-[#2a2d34]' : 'divide-y divide-slate-100'}>
             {pageRows.length === 0 ? (
               <tr>
-                <td colSpan={4} className="px-4 py-8 text-center text-[11px] text-[#666666]">
+                <td
+                  colSpan={4}
+                  className={`px-4 py-10 text-center text-xs ${
+                    dark ? 'text-[#94a3b8]' : 'text-slate-500'
+                  }`}
+                >
                   {scope === 'country'
                     ? `No liquidity-eligible players ranked in ${selectedCountryMeta.flag} ${selectedCountryMeta.name} yet.`
                     : scope === 'friends'
@@ -263,15 +303,25 @@ export function TopRankingsWidget({
                 return (
                   <tr
                     key={rec.userId}
-                    className={`transition-colors hover:bg-[#fff8fb] ${
-                      isSelf ? 'bg-[#fff5f9]' : ''
+                    className={`transition-colors ${
+                      dark
+                        ? isSelf
+                          ? 'bg-[#25282e]'
+                          : 'hover:bg-[#25282e]/70'
+                        : isSelf
+                        ? 'bg-[#fff1f2]'
+                        : 'hover:bg-[#fff1f2]/60'
                     }`}
                   >
-                    <td className="px-2.5 py-2 align-middle font-bold text-[#111111] tabular-nums whitespace-nowrap">
+                    <td
+                      className={`px-4 py-2.5 align-middle font-bold tabular-nums whitespace-nowrap ${
+                        dark ? 'text-[#fbbf24]' : 'text-[#d97706]'
+                      }`}
+                    >
                       #{displayRank.toLocaleString()}
                     </td>
-                    <td className="px-2.5 py-2 align-middle">
-                      <div className="flex items-center gap-2 min-w-[140px]">
+                    <td className="px-4 py-2.5 align-middle">
+                      <div className="flex items-center gap-2.5 min-w-[150px]">
                         <button
                           type="button"
                           onClick={() => onViewProfile(rec.userId)}
@@ -280,79 +330,117 @@ export function TopRankingsWidget({
                           <Avatar
                             src={rec.user.avatar}
                             name={rec.username}
-                            className="h-9 w-9 rounded-none border border-[#cccccc]"
+                            className={`h-9 w-9 rounded-md border ${
+                              dark ? 'border-[#2a2d34]' : 'border-slate-200'
+                            }`}
                             online={isUserVisiblyOnline(rec.user)}
                             showGifBadge
                           />
                         </button>
                         <div className="min-w-0 leading-tight">
-                          <div className="flex flex-wrap items-center gap-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
                             <span
                               aria-hidden="true"
                               title={country.name}
-                              className="text-[12px] leading-none"
+                              className="text-xs leading-none"
                             >
                               {country.flag}
                             </span>
                             <button
                               type="button"
                               onClick={() => onViewProfile(rec.userId)}
-                              className="truncate font-bold text-[#0066cc] hover:underline cursor-pointer"
+                              className={`truncate font-semibold cursor-pointer ${
+                                dark
+                                  ? 'text-[#60a5fa] hover:underline'
+                                  : 'text-slate-900 hover:text-[#e11d48]'
+                              }`}
                             >
                               {rec.username}
                               {isSelf ? ' (You)' : ''}
                             </button>
                             <TierBadge value={rec.playerValue} compact />
                           </div>
-                          <p className="mt-0.5 text-[11px] text-[#777777]">
+                          <p
+                            className={`mt-0.5 text-[11px] ${
+                              dark ? 'text-[#94a3b8]' : 'text-slate-500'
+                            }`}
+                          >
                             Owner:{' '}
                             {isMine ? (
-                              <span className="font-semibold text-[#2a8a00]">You</span>
+                              <span className={dark ? 'font-semibold text-[#22c55e]' : 'font-semibold text-emerald-700'}>
+                                You
+                              </span>
                             ) : owner ? (
                               <button
                                 type="button"
                                 onClick={() => onViewProfile(owner.id)}
-                                className="text-[#0066cc] hover:underline cursor-pointer"
+                                className={`font-medium hover:underline cursor-pointer ${
+                                  dark ? 'text-[#60a5fa]' : 'text-slate-700 hover:text-[#e11d48]'
+                                }`}
                               >
                                 {owner.name}
                               </button>
                             ) : (
-                              <span className="text-[#2a8a00]">Free Agent</span>
+                              <span className={dark ? 'font-medium text-[#22c55e]' : 'font-medium text-emerald-700'}>
+                                Free Agent
+                              </span>
                             )}
                           </p>
                         </div>
                       </div>
                     </td>
-                    <td className="px-2.5 py-2 align-middle text-right whitespace-nowrap">
+                    <td className="px-4 py-2.5 align-middle text-right whitespace-nowrap">
                       {metric === 'assets' ? (
                         <>
-                          <p className="font-bold text-[#111111]">
+                          <p
+                            className={`font-bold tabular-nums ${
+                              dark ? 'text-[#fbbf24]' : 'text-[#d97706]'
+                            }`}
+                          >
                             <CashDisplay value={rec.assetsValue} />
                           </p>
-                          <p className="text-[11px] text-[#666666]">
+                          <p
+                            className={`text-[11px] tabular-nums ${
+                              dark ? 'text-[#94a3b8]' : 'text-slate-500'
+                            }`}
+                          >
                             Value: <CashDisplay value={rec.playerValue} />
                           </p>
                         </>
                       ) : (
                         <>
-                          <p className="font-bold text-[#111111]">
+                          <p
+                            className={`font-bold tabular-nums ${
+                              dark ? 'text-[#fbbf24]' : 'text-[#d97706]'
+                            }`}
+                          >
                             <CashDisplay value={rec.playerValue} />
                           </p>
-                          <p className="text-[11px] text-[#666666]">
+                          <p
+                            className={`text-[11px] tabular-nums ${
+                              dark ? 'text-[#94a3b8]' : 'text-slate-500'
+                            }`}
+                          >
                             Assets: <CashDisplay value={rec.assetsValue} />
                           </p>
                         </>
                       )}
                     </td>
-                    <td className="px-2.5 py-2 align-middle text-right whitespace-nowrap">
+                    <td className="px-4 py-2.5 align-middle text-right whitespace-nowrap">
                       {isSelf ? (
-                        <span className="text-[11px] text-[#999999]">You</span>
+                        <span className={`text-[11px] font-medium ${dark ? 'text-[#94a3b8]' : 'text-slate-400'}`}>
+                          You
+                        </span>
                       ) : isMine ? (
                         <button
                           type="button"
                           onClick={() => onBuyAgainPet(rec.userId)}
                           title={`Buy Again (+10%): ${formatShortCash(buyCost)}`}
-                          className="rounded-[2px] border border-[#d9a300] bg-gradient-to-b from-[#ffda44] to-[#f2b705] px-2 py-1 text-[11px] font-bold text-[#222222] hover:from-[#f2b705] hover:to-[#e0a800] cursor-pointer"
+                          className={`rounded-md px-2.5 py-1.5 text-[11px] font-bold cursor-pointer ${
+                            dark
+                              ? 'bg-[#3b82f6] text-white hover:bg-[#2563eb]'
+                              : 'border border-amber-300 bg-amber-50 text-amber-800 hover:bg-amber-100'
+                          }`}
                         >
                           Buy Again
                         </button>
@@ -361,9 +449,13 @@ export function TopRankingsWidget({
                           type="button"
                           onClick={() => onBuyPet(rec.userId)}
                           title={`Buy ${rec.username} for ${formatShortCash(buyCost)}`}
-                          className="rounded-[2px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] px-2.5 py-1 text-[11px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
+                          className={`rounded-md px-3 py-1.5 text-[11px] font-bold text-white cursor-pointer ${
+                            dark
+                              ? 'bg-[#22c55e] hover:bg-[#16a34a]'
+                              : 'bg-[#e11d48] hover:bg-[#be123c]'
+                          }`}
                         >
-                          Buy
+                          Buy Now
                         </button>
                       )}
                     </td>
@@ -376,62 +468,80 @@ export function TopRankingsWidget({
       </div>
 
       {/* Pagination Footer */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#dddddd] bg-[#f9f9f9] px-2.5 py-2">
+      <div
+        className={`flex flex-wrap items-center justify-between gap-2 border-t px-4 py-2.5 ${
+          dark
+            ? 'border-[#2a2d34] bg-[#17191d]'
+            : 'border-slate-200 bg-slate-50/70'
+        }`}
+      >
         <button
           type="button"
           onClick={() => setPage((p) => Math.max(1, p - 1))}
           disabled={safePage <= 1}
-          className={`inline-flex items-center gap-0.5 rounded-[2px] border px-2 py-1 text-[11px] font-bold ${
+          className={`inline-flex items-center gap-0.5 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold ${
             safePage <= 1
-              ? 'border-[#dcdcdc] bg-[#f2f2f2] text-[#aaaaaa] cursor-not-allowed'
-              : 'border-[#c4c4c4] bg-white text-[#444444] hover:bg-slate-50 cursor-pointer'
+              ? dark
+                ? 'border-[#2a2d34] bg-[#121316] text-[#475569] cursor-not-allowed'
+                : 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+              : dark
+              ? 'border-[#2a2d34] bg-[#1c1e22] text-[#f1f5f9] hover:bg-[#25282e] cursor-pointer'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-[#fff1f2] hover:text-[#be123c] cursor-pointer'
           }`}
         >
-          <ChevronLeft className="h-3 w-3" />
+          <ChevronLeft className="h-3.5 w-3.5" />
           Prev 50
         </button>
 
-        <span className="text-[11px] text-[#555555] tabular-nums">
-          Showing <strong>{showingFrom.toLocaleString()} - {showingTo.toLocaleString()}</strong>{' '}
-          of <strong>{eligibleRows.length.toLocaleString()}</strong>
+        <span className={`text-[11px] tabular-nums ${dark ? 'text-[#94a3b8]' : 'text-slate-600'}`}>
+          Showing <strong className={dark ? 'text-[#f1f5f9]' : ''}>{showingFrom.toLocaleString()} - {showingTo.toLocaleString()}</strong>{' '}
+          of <strong className={dark ? 'text-[#f1f5f9]' : ''}>{eligibleRows.length.toLocaleString()}</strong>
         </span>
 
         <button
           type="button"
           onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
           disabled={safePage >= totalPages}
-          className={`inline-flex items-center gap-0.5 rounded-[2px] border px-2 py-1 text-[11px] font-bold ${
+          className={`inline-flex items-center gap-0.5 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold ${
             safePage >= totalPages
-              ? 'border-[#dcdcdc] bg-[#f2f2f2] text-[#aaaaaa] cursor-not-allowed'
-              : 'border-[#c4c4c4] bg-white text-[#444444] hover:bg-slate-50 cursor-pointer'
+              ? dark
+                ? 'border-[#2a2d34] bg-[#121316] text-[#475569] cursor-not-allowed'
+                : 'border-slate-200 bg-slate-100 text-slate-400 cursor-not-allowed'
+              : dark
+              ? 'border-[#2a2d34] bg-[#1c1e22] text-[#f1f5f9] hover:bg-[#25282e] cursor-pointer'
+              : 'border-slate-200 bg-white text-slate-700 hover:bg-[#fff1f2] hover:text-[#be123c] cursor-pointer'
           }`}
         >
           Next 50
-          <ChevronRight className="h-3 w-3" />
+          <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
 
       {/* Expandable Unranked (Low Liquidity) Drawer */}
       {ineligibleRows.length > 0 && (
-        <div className="border-t border-[#dddddd] bg-white">
+        <div className={`border-t ${dark ? 'border-[#2a2d34] bg-[#1c1e22]' : 'border-slate-200 bg-white'}`}>
           <button
             type="button"
             onClick={() => setShowIneligible((prev) => !prev)}
-            className="flex w-full items-center justify-between px-2.5 py-2 text-left text-[11px] font-bold text-[#666666] hover:bg-[#fafafa] cursor-pointer"
+            className={`flex w-full items-center justify-between px-4 py-2.5 text-left text-[11px] font-semibold cursor-pointer ${
+              dark
+                ? 'text-[#94a3b8] hover:bg-[#25282e]'
+                : 'text-slate-600 hover:bg-slate-50'
+            }`}
           >
             <span className="inline-flex items-center gap-1.5">
-              <Info className="h-3.5 w-3.5 text-[#999999]" />
-              🏳️ Unranked / Low Liquidity ({ineligibleRows.length})
+              <Info className={`h-3.5 w-3.5 ${dark ? 'text-[#94a3b8]' : 'text-slate-400'}`} />
+              Unranked / Low Liquidity ({ineligibleRows.length})
             </span>
             {showIneligible ? (
-              <ChevronUp className="h-3.5 w-3.5 text-[#888888]" />
+              <ChevronUp className="h-3.5 w-3.5" />
             ) : (
-              <ChevronDown className="h-3.5 w-3.5 text-[#888888]" />
+              <ChevronDown className="h-3.5 w-3.5" />
             )}
           </button>
 
           {showIneligible && (
-            <div className="divide-y divide-[#eeeeee] border-t border-[#eeeeee] px-2.5">
+            <div className={`divide-y border-t px-4 ${dark ? 'divide-[#2a2d34] border-[#2a2d34]' : 'divide-slate-100 border-slate-100'}`}>
               {ineligibleRows.map((rec) => {
                 const country = getCountryMeta(rec.countryCode);
                 const reasons =
@@ -442,7 +552,7 @@ export function TopRankingsWidget({
                 return (
                   <div
                     key={rec.userId}
-                    className="flex flex-col gap-1 py-2 text-[11px] sm:flex-row sm:items-center sm:justify-between"
+                    className="flex flex-col gap-1 py-2.5 text-[11px] sm:flex-row sm:items-center sm:justify-between"
                   >
                     <button
                       type="button"
@@ -450,15 +560,17 @@ export function TopRankingsWidget({
                       className="flex items-center gap-1.5 text-left cursor-pointer"
                     >
                       <span aria-hidden="true">{country.flag}</span>
-                      <span className="font-bold text-[#0066cc] hover:underline">
+                      <span className={`font-semibold hover:underline ${dark ? 'text-[#60a5fa]' : 'text-slate-800 hover:text-[#e11d48]'}`}>
                         {rec.username}
                       </span>
-                      <span className="text-[#888888]">
+                      <span className={`tabular-nums ${dark ? 'text-[#94a3b8]' : 'text-slate-500'}`}>
                         (<CashDisplay value={rec.playerValue} /> /{' '}
                         <CashDisplay value={rec.assetsValue} />)
                       </span>
                     </button>
-                    <span className="text-[#777777]">{reasons.join(' · ')}</span>
+                    <span className={dark ? 'text-[#94a3b8]' : 'text-slate-500'}>
+                      {reasons.join(' · ')}
+                    </span>
                   </div>
                 );
               })}

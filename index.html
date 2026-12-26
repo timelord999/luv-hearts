@@ -1,9 +1,21 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" class="dark">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Luv-Hearts — Social Discovery, Dating & Virtual Pets</title>
+    <script>
+      (function () {
+        try {
+          var saved = window.localStorage.getItem('luv_hearts_theme_v1');
+          var theme = saved === 'light' ? 'light' : 'dark';
+          var root = document.documentElement;
+          root.classList.remove('dark', 'light');
+          root.classList.add(theme);
+          root.dataset.theme = theme;
+        } catch (e) {}
+      })();
+    </script>
     <meta
       name="description"
       content="Discover new people across the UK, swipe in Meet Me, trade virtual pets, send gifts, and share live status updates on Luv-Hearts."
@@ -22,7 +34,7 @@
       rel="stylesheet"
     />
   </head>
-  <body class="bg-[#f4f4f6] text-slate-900 antialiased selection:bg-rose-200 selection:text-rose-900">
+  <body class="antialiased selection:bg-rose-200 selection:text-rose-900">
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

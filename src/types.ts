@@ -14,12 +14,15 @@ export type BrowseSubTab = 'all' | 'online' | 'new' | 'shared';
 export type MeetSubTab = 'play' | 'matches' | 'want-to-meet' | 'liked';
 export type LuvSubTab = 'received' | 'sent' | 'top';
 export type PetsSubTab =
-  | 'my-pets'
+  | 'home'
   | 'buy-pets'
+  | 'my-pets'
   | 'wish-list'
+  | 'leaderboards'
+  | 'profile'
+  | 'all-pets'
   | 'wishers'
   | 'top-pets'
-  | 'leaderboards'
   | 'achievements'
   | 'activity';
 export type MessagesSubTab = 'inbox' | 'gifts' | 'sent';
@@ -104,6 +107,7 @@ export interface PrivacySettings {
   allowAnyoneToBuyPet: boolean;
   minPetBuyCashThreshold: number;
   whoCanMessage: 'everyone' | 'matches';
+  hiddenFromDiscover?: boolean;
 }
 
 export interface ReportRecord {
@@ -169,6 +173,7 @@ export interface UserProfile {
   gender: Gender;
   city: string;
   countryCode?: string;
+  distanceKm?: number;
   bio: string;
   avatar: string;
   gallery: string[];
@@ -206,6 +211,7 @@ export interface MessageItem {
     cost: number;
   };
   flirtCost?: number;
+  reactions?: Record<string, string[]>;
 }
 
 export interface FeedComment {
@@ -306,6 +312,7 @@ export interface AppState {
   friendRequests: FriendRequest[];
   swipeHistory: Record<string, SwipeHistoryEntry[]>;
   notificationsReadAt?: Record<string, number>;
+  lastReadByPair?: Record<string, number>;
 }
 
 export type StripePaymentLinks = {

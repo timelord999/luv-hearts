@@ -1,28 +1,34 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
+  Activity,
   Award,
+  ChevronLeft,
+  ChevronRight,
+  Coins,
   Crown,
+  DollarSign,
+  Filter,
   Gift,
-  Heart,
-  History,
   MessageCircle,
   PawPrint,
   RotateCcw,
   Search,
+  Settings,
+  Shield,
+  Sparkles,
   Star,
   Trash2,
-  TrendingUp,
-  X,
+  Trophy,
+  User,
+  Zap,
 } from 'lucide-react';
 import { PET_TREAT_OPTIONS } from '../data/seedData';
 import type {
   AchievementProgress,
   AppState,
-  Gender,
   PetActivityEntry,
   PetsSubTab,
   PetTreatOption,
-  PetValueTierId,
   TopTabId,
   UserProfile,
 } from '../types';
@@ -30,25 +36,23 @@ import {
   formatShortCash,
   getBuyAgainCost,
   getUserAssetStats,
-  PET_VALUE_TIERS,
 } from '../utils/currency';
-import { COUNTRY_OPTIONS, getCountryMeta } from '../utils/leaderboards';
+import {
+  computeRankedPlayers,
+  getCountryMeta,
+} from '../utils/leaderboards';
 import {
   formatCash,
   formatRelativeTime,
+  getTodayKey,
+  getUserPrivacy,
   isUserVisiblyOnline,
 } from '../utils/storage';
 import { Avatar } from './Avatar';
-import { BadgeStrip } from './BadgeStrip';
 import { CashDisplay } from './CashDisplay';
-import { InterestTags } from './InterestTags';
-import { LeaderboardsPanel } from './LeaderboardsPanel';
-import { PetActionButtons } from './PetActionButtons';
-import { PetsClassicShell } from './PetsClassicShell';
-import { PetsStatsPanel } from './PetsStatsPanel';
-import { TierBadge } from './TierBadge';
+import { TopRankingsWidget } from './TopRankingsWidget';
 
-interface PetsGamePageProps {
+export interface PetsGamePageProps {
   appState: AppState;
   activeSubTab: PetsSubTab;
   onChangeSubTab: (subTab: PetsSubTab) => void;
@@ -71,21 +75,56 @@ interface PetsGamePageProps {
   onClaimDailyBonus: () => void;
   onSelectInterest: (tag: string) => void;
   onGoToTab: (tab: TopTabId, subTab?: string) => void;
+  onUpdateProfile?: (updates: Partial<UserProfile>) => void;
+  theme?: 'dark' | 'light';
 }
 
-type TierKey = 'all' | PetValueTierId;
+type MyPetsTab = 'all' | 'value' | 'recent';
+type AllPetsSort = 'value-desc' | 'value-asc' | 'price-asc' | 'active' | 'name';
 type OwnershipFilter = 'all' | 'unowned' | 'owned';
-type SortKey = 'lowest' | 'highest' | 'active';
+type RankingPeriod = 'weekly' | 'monthly';
 
-const VALUE_TIERS: { id: TierKey; label: string; min?: number; max?: number }[] = [
-  { id: 'all', label: 'All Values' },
-  ...PET_VALUE_TIERS.map((t) => ({
-    id: t.id,
-    label: `${t.emoji} ${t.shortLabel} (${t.rangeLabel})`,
-    min: t.min,
-    max: t.max,
-  })),
-];
+const ENERGY_STORAGE_KEY = 'luv_hearts_pets_energy_v1';
+const MAX_ENERGY = 100;
+const MY_PETS_PER_PAGE = 4;
+
+interface PetsEnergyState {
+  amount: number;
+  dateKey: string;
+}
+
+function loadEnergy(): number {
+  const today = getTodayKey();
+  try {
+    const raw = window.localStorage.getItem(ENERGY_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw) as PetsEnergyState;
+      if (parsed.dateKey === today && typeof parsed.amount === 'number') {
+        return Math.max(0, Math.min(MAX_ENERGY, parsed.amount));
+      }
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 85;
+}
+
+function saveEnergy(amount: number) {
+  try {
+    const payload: PetsEnergyState = { amount, dateKey: getTodayKey() };
+    window.localStorage.setItem(ENERGY_STORAGE_KEY, JSON.stringify(payload));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function getVipTag(value: number, rank: number | null): string | null {
+  if (rank !== null && rank <= 3) return `TOP ${rank}`;
+  if (value >= 1e9) return 'VIP';
+  if (value >= 500_000) return 'PRO';
+  if (rank !== null && rank <= 10) return 'VIP';
+  return null;
+}
 
 export function PetsGamePage({
   appState,
@@ -103,36 +142,162 @@ export function PetsGamePage({
   onBuyTreat,
   onToggleWishList,
   onViewProfile,
-  onOpenSendLuv,
   onOpenChat,
   onOpenCoinStore,
   dailyBonusAvailable,
   onClaimDailyBonus,
-  onSelectInterest,
   onGoToTab,
+  onUpdateProfile,
+  theme = 'dark',
 }: PetsGamePageProps) {
-  const [tier, setTier] = useState<TierKey>('all');
-  const [minValInput, setMinValInput] = useState('');
-  const [maxValInput, setMaxValInput] = useState('');
-  const [ownershipFilter, setOwnershipFilter] = useState<OwnershipFilter>('all');
-  const [genderFilter, setGenderFilter] = useState<'All' | Gender>('All');
-  const [countryFilter, setCountryFilter] = useState<string>('ALL');
-  const [locationQuery, setLocationQuery] = useState('');
-  const [sortBy, setSortBy] = useState<SortKey>('lowest');
-  const [treatTargetId, setTreatTargetId] = useState<string | null>(null);
-  const [confirmReleaseId, setConfirmReleaseId] = useState<string | null>(null);
+  // Normalize legacy sub-tab ids so every deep link works seamlessly
+  const normalizedTab:
+    | 'home'
+    | 'buy-pets'
+    | 'my-pets'
+    | 'wish-list'
+    | 'leaderboards'
+    | 'profile'
+    | 'all-pets' = useMemo(() => {
+    if (activeSubTab === 'wishers') return 'wish-list';
+    if (activeSubTab === 'top-pets') return 'leaderboards';
+    if (activeSubTab === 'achievements' || activeSubTab === 'activity') return 'home';
+    return activeSubTab;
+  }, [activeSubTab]);
 
-  const activeUserAchievements = useMemo(
+  // Persistent Energy stat for the dark-mode Pets header
+  const [energy, setEnergy] = useState<number>(() => loadEnergy());
+  useEffect(() => {
+    saveEnergy(energy);
+  }, [energy]);
+
+  // Header search
+  const [headerSearch, setHeaderSearch] = useState('');
+
+  // All Pets / Browse filters (draft inputs + applied state for explicit Filter button)
+  const [draftQuery, setDraftQuery] = useState('');
+  const [draftMinPrice, setDraftMinPrice] = useState('');
+  const [draftMaxPrice, setDraftMaxPrice] = useState('');
+  const [draftSort, setDraftSort] = useState<AllPetsSort>('value-desc');
+  const [draftOwnership, setDraftOwnership] = useState<OwnershipFilter>('all');
+  const [draftOnlineOnly, setDraftOnlineOnly] = useState(false);
+
+  const [appliedQuery, setAppliedQuery] = useState('');
+  const [appliedMinPrice, setAppliedMinPrice] = useState('');
+  const [appliedMaxPrice, setAppliedMaxPrice] = useState('');
+  const [appliedSort, setAppliedSort] = useState<AllPetsSort>('value-desc');
+  const [appliedOwnership, setAppliedOwnership] = useState<OwnershipFilter>('all');
+  const [appliedOnlineOnly, setAppliedOnlineOnly] = useState(false);
+
+  // Dashboard interactive states
+  const [rankingPeriod, setRankingPeriod] = useState<RankingPeriod>('weekly');
+  const [myPetsTab, setMyPetsTab] = useState<MyPetsTab>('all');
+  const [myPetsPage, setMyPetsPage] = useState(1);
+  const [wishlistMode, setWishlistMode] = useState<'wished' | 'wishers'>(
+    activeSubTab === 'wishers' ? 'wishers' : 'wished'
+  );
+  const [treatTargetId, setTreatTargetId] = useState<string | null>(null);
+  const [confirmDropId, setConfirmDropId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (activeSubTab === 'wishers') setWishlistMode('wishers');
+  }, [activeSubTab]);
+
+  // Derived rankings & stats
+  const rankedPlayers = useMemo(() => computeRankedPlayers(users), [users]);
+  const rankByUserId = useMemo(() => {
+    const map: Record<string, { rank: number | null; assets: number }> = {};
+    rankedPlayers.forEach((r) => {
+      map[r.userId] = { rank: r.globalValueRank, assets: r.assetsValue };
+    });
+    return map;
+  }, [rankedPlayers]);
+
+  const ownedCountByOwner = useMemo(() => {
+    const map: Record<string, number> = {};
+    for (const u of users) {
+      if (u.ownerId) map[u.ownerId] = (map[u.ownerId] ?? 0) + 1;
+    }
+    return map;
+  }, [users]);
+
+  const activeStats = useMemo(
+    () => getUserAssetStats(activeUser, users),
+    [activeUser, users]
+  );
+
+  const activeRankInfo = rankByUserId[activeUser.id];
+  const activeRank = activeRankInfo?.rank ?? null;
+  const activeOwner = activeUser.ownerId ? usersById[activeUser.ownerId] ?? null : null;
+  const activePrivacy = getUserPrivacy(activeUser);
+
+  const myPetsRaw = useMemo(
+    () => appState.users.filter((u) => u.ownerId === activeUser.id),
+    [appState.users, activeUser.id]
+  );
+
+  const myPetsSorted = useMemo(() => {
+    const list = [...myPetsRaw];
+    if (myPetsTab === 'value') {
+      list.sort((a, b) => b.petValue - a.petValue);
+    } else if (myPetsTab === 'recent') {
+      list.sort((a, b) => b.lastActiveAt - a.lastActiveAt);
+    } else {
+      list.sort((a, b) => b.petValue - a.petValue);
+    }
+    return list;
+  }, [myPetsRaw, myPetsTab]);
+
+  const myPetsTotalPages = Math.max(1, Math.ceil(myPetsSorted.length / MY_PETS_PER_PAGE));
+  const safeMyPetsPage = Math.min(myPetsPage, myPetsTotalPages);
+  const myPetsPageItems = myPetsSorted.slice(
+    (safeMyPetsPage - 1) * MY_PETS_PER_PAGE,
+    safeMyPetsPage * MY_PETS_PER_PAGE
+  );
+
+  const suggestedPets = useMemo(() => {
+    return users
+      .filter((u) => u.id !== activeUser.id && u.ownerId !== activeUser.id)
+      .sort((a, b) => b.petValue - a.petValue)
+      .slice(0, 4);
+  }, [users, activeUser.id]);
+
+  const petsYouShouldBuy = useMemo(() => {
+    const suggestedIds = new Set(suggestedPets.map((u) => u.id));
+    return users
+      .filter(
+        (u) =>
+          u.id !== activeUser.id &&
+          u.ownerId !== activeUser.id &&
+          u.petValue <= Math.max(activeUser.petCash, 100_000)
+      )
+      .sort((a, b) => {
+        const aNotSuggested = suggestedIds.has(a.id) ? 1 : 0;
+        const bNotSuggested = suggestedIds.has(b.id) ? 1 : 0;
+        if (aNotSuggested !== bNotSuggested) return aNotSuggested - bNotSuggested;
+        return b.lastActiveAt - a.lastActiveAt;
+      })
+      .slice(0, 4);
+  }, [users, activeUser.id, activeUser.petCash, suggestedPets]);
+
+  const achievements = useMemo(
     () => getUserAchievements(activeUser.id),
     [getUserAchievements, activeUser.id]
   );
 
-  const unlockedTotal = activeUserAchievements.filter((a) => a.unlocked).length;
-  const totalRewardsEarned = unlockedTotal * 2500;
+  const miniRankings = useMemo(() => {
+    const list = [...rankedPlayers];
+    if (rankingPeriod === 'weekly') {
+      list.sort((a, b) => b.assetsValue - a.assetsValue);
+    } else {
+      list.sort((a, b) => b.playerValue - a.playerValue);
+    }
+    return list.slice(0, 5);
+  }, [rankedPlayers, rankingPeriod]);
 
-  const myPets = useMemo(
-    () => appState.users.filter((u) => u.ownerId === activeUser.id),
-    [appState.users, activeUser.id]
+  const recentActivity = useMemo(
+    () => [...petActivity].sort((a, b) => b.createdAt - a.createdAt).slice(0, 8),
+    [petActivity]
   );
 
   const wishedUsers = useMemo(
@@ -152,97 +317,120 @@ export function PetsGamePage({
     [users, activeUser.id, appState.wishLists]
   );
 
-  const filteredBuyPets = useMemo(() => {
-    const tierDef = VALUE_TIERS.find((t) => t.id === tier);
-    const customMin = minValInput.trim() === '' ? undefined : Number(minValInput);
-    const customMax = maxValInput.trim() === '' ? undefined : Number(maxValInput);
-    const loc = locationQuery.trim().toLowerCase();
+  const filteredAllPets = useMemo(() => {
+    const q = appliedQuery.trim().toLowerCase();
+    const minP = appliedMinPrice.trim() === '' ? null : Number(appliedMinPrice);
+    const maxP = appliedMaxPrice.trim() === '' ? null : Number(appliedMaxPrice);
 
     const list = users.filter((u) => {
       if (u.id === activeUser.id) return false;
-      if (tierDef && tierDef.id !== 'all') {
-        if (typeof tierDef.min === 'number' && u.petValue < tierDef.min) return false;
-        if (typeof tierDef.max === 'number' && u.petValue > tierDef.max) return false;
-      }
-      if (typeof customMin === 'number' && !Number.isNaN(customMin) && u.petValue < customMin) {
+      if (q && !u.name.toLowerCase().includes(q) && !u.city.toLowerCase().includes(q)) {
         return false;
       }
-      if (typeof customMax === 'number' && !Number.isNaN(customMax) && u.petValue > customMax) {
-        return false;
-      }
-      if (ownershipFilter === 'unowned' && u.ownerId !== null) return false;
-      if (ownershipFilter === 'owned' && u.ownerId === null) return false;
-      if (genderFilter !== 'All' && u.gender !== genderFilter) return false;
-      if (countryFilter !== 'ALL' && (u.countryCode || 'GB').toUpperCase() !== countryFilter) {
-        return false;
-      }
-      if (loc && !u.city.toLowerCase().includes(loc) && !u.name.toLowerCase().includes(loc)) {
-        return false;
-      }
+      if (minP !== null && !Number.isNaN(minP) && u.petValue < minP) return false;
+      if (maxP !== null && !Number.isNaN(maxP) && u.petValue > maxP) return false;
+      if (appliedOwnership === 'unowned' && u.ownerId !== null) return false;
+      if (appliedOwnership === 'owned' && u.ownerId === null) return false;
+      if (appliedOnlineOnly && !isUserVisiblyOnline(u)) return false;
       return true;
     });
 
     return list.sort((a, b) => {
-      if (sortBy === 'lowest') return a.petValue - b.petValue;
-      if (sortBy === 'highest') return b.petValue - a.petValue;
-      return b.lastActiveAt - a.lastActiveAt;
+      switch (appliedSort) {
+        case 'value-desc':
+          return b.petValue - a.petValue;
+        case 'value-asc':
+          return a.petValue - b.petValue;
+        case 'price-asc':
+          return a.petValue - b.petValue;
+        case 'name':
+          return a.name.localeCompare(b.name);
+        case 'active':
+        default:
+          return b.lastActiveAt - a.lastActiveAt;
+      }
     });
   }, [
     users,
     activeUser.id,
-    tier,
-    minValInput,
-    maxValInput,
-    ownershipFilter,
-    genderFilter,
-    countryFilter,
-    locationQuery,
-    sortBy,
+    appliedQuery,
+    appliedMinPrice,
+    appliedMaxPrice,
+    appliedOwnership,
+    appliedOnlineOnly,
+    appliedSort,
   ]);
 
-  const topPets = useMemo(
-    () => [...users].sort((a, b) => b.petValue - a.petValue),
-    [users]
-  );
-
-  const ownedCountByOwner = useMemo(() => {
-    const counts: Record<string, number> = {};
-    for (const u of users) {
-      if (u.ownerId) {
-        counts[u.ownerId] = (counts[u.ownerId] ?? 0) + 1;
-      }
-    }
-    return counts;
-  }, [users]);
-
-  const sortedActivity = useMemo(
-    () => [...petActivity].sort((a, b) => b.createdAt - a.createdAt),
-    [petActivity]
-  );
-
-  function resetSearchFilters() {
-    setTier('all');
-    setMinValInput('');
-    setMaxValInput('');
-    setOwnershipFilter('all');
-    setGenderFilter('All');
-    setCountryFilter('ALL');
-    setLocationQuery('');
-    setSortBy('lowest');
+  function handleBuyWithEnergy(targetId: string) {
+    onBuyPet(targetId);
+    setEnergy((prev) => Math.max(5, prev - 5));
   }
 
-  function renderTreatPicker(member: UserProfile) {
-    if (treatTargetId !== member.id) return null;
+  function handleBuyAgainWithEnergy(targetId: string) {
+    onBuyAgainPet(targetId);
+    setEnergy((prev) => Math.max(5, prev - 5));
+  }
+
+  function handleClaimBonusAndEnergy() {
+    onClaimDailyBonus();
+    setEnergy(MAX_ENERGY);
+  }
+
+  function handleHeaderSearchSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setDraftQuery(headerSearch);
+    setAppliedQuery(headerSearch);
+    onChangeSubTab('all-pets');
+  }
+
+  function handleApplyFilters(e: React.FormEvent) {
+    e.preventDefault();
+    setAppliedQuery(draftQuery);
+    setAppliedMinPrice(draftMinPrice);
+    setAppliedMaxPrice(draftMaxPrice);
+    setAppliedSort(draftSort);
+    setAppliedOwnership(draftOwnership);
+    setAppliedOnlineOnly(draftOnlineOnly);
+  }
+
+  function handleResetFilters() {
+    setDraftQuery('');
+    setDraftMinPrice('');
+    setDraftMaxPrice('');
+    setDraftSort('value-desc');
+    setDraftOwnership('all');
+    setDraftOnlineOnly(false);
+    setAppliedQuery('');
+    setAppliedMinPrice('');
+    setAppliedMaxPrice('');
+    setAppliedSort('value-desc');
+    setAppliedOwnership('all');
+    setAppliedOnlineOnly(false);
+    setHeaderSearch('');
+  }
+
+  const subNavTabs: { id: PetsSubTab; label: string; count?: number }[] = [
+    { id: 'home', label: 'Home' },
+    { id: 'buy-pets', label: 'Buy Pets' },
+    { id: 'my-pets', label: 'My Pets', count: myPetsRaw.length },
+    { id: 'wish-list', label: 'Wishlist', count: wishedUsers.length },
+    { id: 'leaderboards', label: 'Rankings' },
+    { id: 'profile', label: 'Profile' },
+    { id: 'all-pets', label: 'All Pets', count: Math.max(0, users.length - 1) },
+  ];
+
+  function renderTreatPicker(pet: UserProfile) {
+    if (treatTargetId !== pet.id) return null;
     return (
-      <div className="mt-3 rounded-xl border border-blue-200 bg-blue-50/70 p-3 space-y-2">
+      <div className="mt-3 rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-3 space-y-2">
         <div className="flex items-center justify-between">
-          <p className="text-xs font-bold text-slate-900">
-            Buy Gift / Treat for {member.name.split(' ')[0]}
-          </p>
+          <span className="text-[11px] font-bold text-[var(--lh-text)]">
+            Boost {pet.name.split(' ')[0]} with a Treat
+          </span>
           <button
             type="button"
             onClick={() => setTreatTargetId(null)}
-            className="text-[11px] font-semibold text-slate-500 hover:text-slate-800 cursor-pointer"
+            className="text-[11px] font-semibold text-[var(--lh-muted)] hover:text-[var(--lh-text)] cursor-pointer"
           >
             Close
           </button>
@@ -253,24 +441,20 @@ export function PetsGamePage({
               key={treat.id}
               type="button"
               onClick={() => {
-                onBuyTreat(member.id, treat);
+                onBuyTreat(pet.id, treat);
                 setTreatTargetId(null);
               }}
-              className="flex items-center justify-between gap-2 rounded-lg border border-white bg-white px-3 py-2 text-left text-xs shadow-2xs transition-colors hover:border-blue-300 hover:bg-blue-50 cursor-pointer"
+              className="flex items-center justify-between gap-2 rounded-md border border-[var(--lh-border)] bg-[var(--lh-card)] px-2.5 py-2 text-left transition-colors hover:border-[#22c55e] hover:bg-[var(--lh-hover)] cursor-pointer"
             >
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-base" aria-hidden="true">
-                  {treat.emoji}
+              <span className="min-w-0">
+                <span className="block text-xs font-semibold text-[var(--lh-text)]">
+                  {treat.emoji} {treat.name}{' '}
+                  <span className="text-[#22c55e]">(+{formatShortCash(treat.valueBoost)})</span>
                 </span>
-                <div className="min-w-0">
-                  <p className="font-bold text-slate-900">{treat.name}</p>
-                  <p className="text-[11px] text-emerald-700 font-medium">
-                    +{formatCash(treat.valueBoost)} value
-                  </p>
-                </div>
-              </div>
-              <span className="shrink-0 font-bold text-slate-800 tabular-nums">
-                {treat.currency === 'cash' ? formatCash(treat.cost) : `🪙 ${treat.cost}`}
+                <span className="block text-[10px] text-[var(--lh-muted)]">{treat.description}</span>
+              </span>
+              <span className="shrink-0 text-xs font-bold text-[var(--lh-gold)] tabular-nums">
+                {treat.currency === 'cash' ? formatCash(treat.cost) : `${treat.cost} Gold`}
               </span>
             </button>
           ))}
@@ -279,84 +463,286 @@ export function PetsGamePage({
     );
   }
 
-  return (
-    <section className="space-y-3">
-      <PetsClassicShell
-        activeUser={activeUser}
-        allUsers={appState.users}
-        usersById={usersById}
-        petActivity={petActivity}
-        dailyBonusAvailable={dailyBonusAvailable}
-        onClaimDailyBonus={onClaimDailyBonus}
-        onOpenCoinStore={onOpenCoinStore}
-        onViewProfile={onViewProfile}
-        onQuickSearchToBuy={(q) => {
-          setLocationQuery(q);
-          onChangeSubTab('buy-pets');
-        }}
+  function renderPetFeedRow(pet: UserProfile, showOwnerMini = false) {
+    const owner = pet.ownerId ? usersById[pet.ownerId] ?? null : null;
+    const isMine = pet.ownerId === activeUser.id;
+    const isWished = wishListIds.includes(pet.id);
+    const petRank = rankByUserId[pet.id]?.rank ?? null;
+    const petAssets = rankByUserId[pet.id]?.assets ?? pet.petCash;
+    const vipTag = getVipTag(pet.petValue, petRank);
+    const country = getCountryMeta(pet.countryCode);
+    const prevValue = Math.round(pet.petValue / 1.1);
+    const buyAgainCost = getBuyAgainCost(pet.petValue);
+
+    return (
+      <div
+        key={pet.id}
+        className="flex flex-col gap-3 border-b border-[var(--lh-border)] py-3 first:pt-0 last:border-b-0 last:pb-0 sm:flex-row sm:items-start"
       >
-      {/* Classic Tagged Pets Financial Breakdown + Ownership Chain */}
-      {activeSubTab === 'my-pets' && (
-      <PetsStatsPanel
-        targetUser={activeUser}
-        allUsers={appState.users}
-        usersById={usersById}
-        activeUser={activeUser}
-        wishListIds={wishListIds}
-        wishLists={appState.wishLists}
-        title="🐾 My Pets Financial Summary"
-        showOwnedList={activeSubTab === 'my-pets'}
-        onOpenWishersTab={() => onChangeSubTab('wishers')}
-        onOpenSendLuv={onOpenSendLuv}
-        onOpenChat={onOpenChat}
-        onViewProfile={onViewProfile}
-        onBuyPet={onBuyPet}
-        onBuyAgainPet={onBuyAgainPet}
-        onToggleWishList={onToggleWishList}
-        emptyOwnedMessage={`You don't own any pets yet. Use your ${formatCash(activeUser.petCash)} Pet Cash to buy your first pet!`}
-        renderEmptyOwnedAction={() => (
-          <button
-            type="button"
-            onClick={() => onChangeSubTab('buy-pets')}
-            className="rounded-lg bg-[#2563eb] px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer"
-          >
-            Search Pets to Buy
-          </button>
-        )}
-        renderExtraPetRowActions={(pet) => {
-          const sellRefund = Math.round(pet.petValue * 0.6);
-          const isConfirming = confirmReleaseId === pet.id;
-          return (
-            <>
+        {/* Left Square Avatar */}
+        <button
+          type="button"
+          onClick={() => onViewProfile(pet.id)}
+          className="shrink-0 cursor-pointer self-start"
+        >
+          <Avatar
+            src={pet.avatar}
+            name={pet.name}
+            className="h-[76px] w-[76px] rounded-md border border-[var(--lh-border)] bg-[var(--lh-border)]"
+            online={isUserVisiblyOnline(pet)}
+          />
+        </button>
+
+        {/* Middle Info & Stats */}
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => onViewProfile(pet.id)}
+              className="truncate text-[14px] font-bold text-[var(--lh-link)] hover:underline cursor-pointer"
+            >
+              {pet.name}
+            </button>
+            <span title={country.name} className="text-xs leading-none" aria-hidden="true">
+              {country.flag}
+            </span>
+            {vipTag && (
+              <span className="rounded bg-[var(--lh-gold)] px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-[var(--lh-gold-ink)]">
+                {vipTag}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-1.5 grid max-w-[260px] grid-cols-[84px_1fr] gap-y-0.5 text-[12px] leading-snug">
+            <span className="text-[var(--lh-muted)]">Price:</span>
+            <span className="font-bold text-[var(--lh-gold)] tabular-nums">
+              <CashDisplay value={isMine ? buyAgainCost : pet.petValue} />
+            </span>
+
+            <span className="text-[var(--lh-muted)]">Value:</span>
+            <span className="font-semibold text-[var(--lh-text)] tabular-nums">
+              <CashDisplay value={showOwnerMini ? pet.petValue : prevValue} />
+            </span>
+
+            {showOwnerMini && (
+              <>
+                <span className="text-[var(--lh-muted)]">Assets:</span>
+                <span className="font-semibold text-[var(--lh-gold)] tabular-nums">
+                  <CashDisplay value={petAssets} />
+                </span>
+                <span className="text-[var(--lh-muted)]">Pets Owned:</span>
+                <span className="font-semibold text-[var(--lh-text)] tabular-nums">
+                  {ownedCountByOwner[pet.id] ?? 0}
+                </span>
+              </>
+            )}
+
+            {!showOwnerMini && (
+              <>
+                <span className="text-[var(--lh-muted)]">Owned by:</span>
+                <span className="truncate">
+                  {owner ? (
+                    <button
+                      type="button"
+                      onClick={() => onViewProfile(owner.id)}
+                      className="font-medium text-[var(--lh-link)] hover:underline cursor-pointer"
+                    >
+                      @{owner.name.replace(/\s+/g, '')}
+                    </button>
+                  ) : (
+                    <span className="font-semibold text-[#22c55e]">Free Agent</span>
+                  )}
+                </span>
+              </>
+            )}
+          </div>
+
+          {/* Actions */}
+          <div className="mt-2.5 flex flex-wrap items-center gap-2">
+            {isMine ? (
               <button
                 type="button"
-                onClick={() => {
-                  setConfirmReleaseId(null);
-                  setTreatTargetId((prev) => (prev === pet.id ? null : pet.id));
-                }}
-                title="Buy a treat to boost this pet's value"
-                className="inline-flex min-h-[30px] items-center justify-center gap-1 rounded-lg bg-[#2563eb] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-blue-700 cursor-pointer"
+                onClick={() => handleBuyAgainWithEnergy(pet.id)}
+                className="rounded-md bg-[#3b82f6] px-3.5 py-1.5 text-[12px] font-bold text-white transition-colors hover:bg-[#2563eb] cursor-pointer"
+              >
+                Buy Again ({formatShortCash(buyAgainCost)})
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => handleBuyWithEnergy(pet.id)}
+                className="rounded-md bg-[#22c55e] px-3.5 py-1.5 text-[12px] font-bold text-white transition-colors hover:bg-[#16a34a] cursor-pointer"
+              >
+                Buy Now
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => onToggleWishList(pet.id)}
+              className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 text-[11px] font-semibold transition-colors cursor-pointer ${
+                isWished
+                  ? 'border-[var(--lh-gold)]/50 bg-[var(--lh-gold)]/15 text-[var(--lh-gold)]'
+                  : 'border-[var(--lh-border)] bg-[var(--lh-bg)] text-[var(--lh-muted)] hover:border-[var(--lh-gold)]/40 hover:text-[var(--lh-text)]'
+              }`}
+              title={isWished ? 'Remove from Wishlist' : 'Add to Wishlist'}
+            >
+              <Star className={`h-3.5 w-3.5 ${isWished ? 'fill-[var(--lh-gold)]' : ''}`} />
+              <span>{isWished ? 'Saved' : 'Wish'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Far-Right "Owned by" Mini-Profile (All Pets / Browse view) */}
+        {showOwnerMini && (
+          <div className="flex w-full shrink-0 items-center gap-2.5 rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-2.5 sm:w-[190px]">
+            {owner ? (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onViewProfile(owner.id)}
+                  className="shrink-0 cursor-pointer"
+                >
+                  <Avatar
+                    src={owner.avatar}
+                    name={owner.name}
+                    className="h-10 w-10 rounded-md border border-[var(--lh-border)]"
+                    online={isUserVisiblyOnline(owner)}
+                  />
+                </button>
+                <div className="min-w-0 leading-tight">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--lh-muted)]">
+                    Owned by
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onViewProfile(owner.id)}
+                    className="block max-w-full truncate text-[12px] font-bold text-[var(--lh-link)] hover:underline cursor-pointer"
+                  >
+                    {owner.name}
+                  </button>
+                  <p className="text-[10px] text-[var(--lh-gold)] font-semibold tabular-nums">
+                    Rank #{rankByUserId[owner.id]?.rank ?? '—'}
+                  </p>
+                </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-2.5">
+                <div className="flex h-10 w-10 items-center justify-center rounded-md border border-[var(--lh-border)] bg-[var(--lh-card)] text-[#22c55e]">
+                  <Sparkles className="h-4 w-4" />
+                </div>
+                <div className="leading-tight">
+                  <p className="text-[10px] font-semibold uppercase tracking-wide text-[var(--lh-muted)]">
+                    Owned by
+                  </p>
+                  <p className="text-[12px] font-bold text-[#22c55e]">Free Agent</p>
+                  <p className="text-[10px] text-[var(--lh-muted)]">Ready to buy</p>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  function renderMyPetRow(pet: UserProfile) {
+    const buyAgainCost = getBuyAgainCost(pet.petValue);
+    const boughtFor = pet.lastPurchasePrice ?? Math.round(pet.petValue / 1.1);
+    const refund = Math.round(pet.petValue * 0.6);
+    const petRank = rankByUserId[pet.id]?.rank ?? null;
+    const vipTag = getVipTag(pet.petValue, petRank);
+    const gain = pet.petValue - boughtFor;
+
+    return (
+      <div
+        key={pet.id}
+        className="border-b border-[var(--lh-border)] py-3 first:pt-0 last:border-b-0 last:pb-0"
+      >
+        <div className="flex gap-3">
+          <button
+            type="button"
+            onClick={() => onViewProfile(pet.id)}
+            className="shrink-0 cursor-pointer"
+          >
+            <Avatar
+              src={pet.avatar}
+              name={pet.name}
+              className="h-[72px] w-[72px] rounded-md border border-[var(--lh-border)] bg-[var(--lh-border)]"
+              online={isUserVisiblyOnline(pet)}
+            />
+          </button>
+
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => onViewProfile(pet.id)}
+                className="truncate text-[14px] font-bold text-[var(--lh-link)] hover:underline cursor-pointer"
+              >
+                {pet.name}
+              </button>
+              {vipTag && (
+                <span className="rounded bg-[var(--lh-gold)] px-1.5 py-0.5 text-[10px] font-extrabold leading-none text-[var(--lh-gold-ink)]">
+                  {vipTag}
+                </span>
+              )}
+            </div>
+
+            <div className="mt-1 grid max-w-[260px] grid-cols-[84px_1fr] gap-y-0.5 text-[12px] leading-snug">
+              <span className="text-[var(--lh-muted)]">Value:</span>
+              <span className="font-bold text-[var(--lh-gold)] tabular-nums">
+                <CashDisplay value={pet.petValue} />
+              </span>
+              <span className="text-[var(--lh-muted)]">Bought for:</span>
+              <span className="font-semibold text-[var(--lh-text)] tabular-nums">
+                <CashDisplay value={boughtFor} />
+              </span>
+              <span className="text-[var(--lh-muted)]">Gain:</span>
+              <span className="font-semibold text-[#22c55e] tabular-nums">
+                +{formatShortCash(Math.max(0, gain))}
+              </span>
+            </div>
+
+            <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => handleBuyAgainWithEnergy(pet.id)}
+                className="rounded-md bg-[#22c55e] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-[#16a34a] cursor-pointer"
+              >
+                Buy Again ({formatShortCash(buyAgainCost)})
+              </button>
+              <button
+                type="button"
+                onClick={() => setTreatTargetId((prev) => (prev === pet.id ? null : pet.id))}
+                className="inline-flex items-center gap-1 rounded-md bg-[#3b82f6] px-2.5 py-1.5 text-[11px] font-bold text-white transition-colors hover:bg-[#2563eb] cursor-pointer"
               >
                 <Gift className="h-3 w-3" />
-                Treat
+                Boost
               </button>
-              {isConfirming ? (
-                <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => onOpenChat(pet.id)}
+                className="inline-flex items-center gap-1 rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2 py-1.5 text-[11px] font-semibold text-[var(--lh-text)] hover:bg-[var(--lh-hover)] cursor-pointer"
+                title="Message pet"
+              >
+                <MessageCircle className="h-3 w-3" />
+              </button>
+              {confirmDropId === pet.id ? (
+                <div className="flex items-center gap-1">
                   <button
                     type="button"
                     onClick={() => {
-                      setConfirmReleaseId(null);
                       onSellPet(pet.id);
+                      setConfirmDropId(null);
                     }}
-                    title={`Confirm releasing ${pet.name} for ${formatShortCash(sellRefund)}`}
-                    className="inline-flex min-h-[30px] items-center justify-center gap-1 rounded-lg bg-[#e11d48] px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
+                    className="rounded-md bg-rose-600 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-rose-700 cursor-pointer"
                   >
-                    Drop (+{formatShortCash(sellRefund)})
+                    Confirm (+{formatShortCash(refund)})
                   </button>
                   <button
                     type="button"
-                    onClick={() => setConfirmReleaseId(null)}
-                    className="inline-flex min-h-[30px] items-center justify-center rounded-lg border border-slate-300 bg-white px-2 py-1 text-[11px] font-bold text-slate-600 hover:bg-slate-50 cursor-pointer"
+                    onClick={() => setConfirmDropId(null)}
+                    className="rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2 py-1.5 text-[11px] font-semibold text-[var(--lh-muted)] hover:text-[var(--lh-text)] cursor-pointer"
                   >
                     Cancel
                   </button>
@@ -364,1082 +750,1118 @@ export function PetsGamePage({
               ) : (
                 <button
                   type="button"
-                  onClick={() => {
-                    setTreatTargetId(null);
-                    setConfirmReleaseId(pet.id);
-                  }}
-                  title={`Release pet for 60% refund (${formatShortCash(sellRefund)})`}
-                  className="inline-flex min-h-[30px] items-center justify-center gap-1 rounded-lg border border-rose-200 bg-rose-50 px-2.5 py-1 text-[11px] font-bold text-[#e11d48] hover:bg-rose-100 cursor-pointer"
+                  onClick={() => setConfirmDropId(pet.id)}
+                  className="inline-flex items-center gap-1 rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2 py-1.5 text-[11px] font-semibold text-[var(--lh-muted)] hover:border-rose-500/50 hover:text-rose-400 cursor-pointer"
+                  title={`Drop pet for ${formatCash(refund)} (60% refund)`}
                 >
                   <Trash2 className="h-3 w-3" />
-                  Release ({formatShortCash(sellRefund)})
+                  Drop
                 </button>
               )}
-            </>
-          );
-        }}
-        renderPetSubRow={(pet) => renderTreatPicker(pet)}
-      />
-      )}
-
-      {/* 1. MY PETS SUB-TAB: Flip Profit Notes */}
-      {activeSubTab === 'my-pets' && myPets.length > 0 && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/60 px-4 py-2.5 text-xs text-emerald-900">
-          <span>
-            💡 <strong>Tip:</strong> Buying a pet again boosts their value by +10% (half profit to pet, half to previous owner). Release refunds 60%.
-          </span>
-          <button
-            type="button"
-            onClick={() => onChangeSubTab('buy-pets')}
-            className="font-bold text-[#2563eb] hover:underline cursor-pointer"
-          >
-            Buy More Pets →
-          </button>
-        </div>
-      )}
-
-      {/* 2. BUY PETS SUB-TAB */}
-      {activeSubTab === 'buy-pets' && (
-        <div className="space-y-5">
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="font-display text-base font-bold text-slate-900">
-                Search Pets
-              </h2>
-              <button
-                type="button"
-                onClick={resetSearchFilters}
-                className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563eb] hover:underline cursor-pointer"
-              >
-                <RotateCcw className="h-3.5 w-3.5" />
-                Reset Filters
-              </button>
             </div>
+          </div>
+        </div>
+        {renderTreatPicker(pet)}
+      </div>
+    );
+  }
 
-            <div className="flex flex-wrap gap-1.5">
-              {VALUE_TIERS.map((t) => (
+  return (
+    <div className="min-h-[calc(100vh-112px)] bg-[var(--lh-bg)] text-[var(--lh-text)] text-[13px]">
+      {/* 1. TOP NAVIGATION & HEADER */}
+      <div className="border-b border-[var(--lh-border)] bg-[var(--lh-card)]">
+        <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-3 px-4 py-2.5">
+          {/* Branding */}
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#22c55e] text-[#052e16]">
+              <PawPrint className="h-4.5 w-4.5" />
+            </span>
+            <div className="leading-none">
+              <span className="font-display text-[16px] font-extrabold text-[var(--lh-text)]">
+                Pets
+              </span>
+              <span className="block text-[10px] font-semibold text-[var(--lh-muted)] mt-0.5">
+                Luv-hearts Market
+              </span>
+            </div>
+          </div>
+
+          {/* Search Bar */}
+          <form onSubmit={handleHeaderSearchSubmit} className="relative flex-1 min-w-[180px] max-w-sm">
+            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--lh-muted)]" />
+            <input
+              type="search"
+              value={headerSearch}
+              onChange={(e) => setHeaderSearch(e.target.value)}
+              placeholder="Search pets by name or city..."
+              aria-label="Search pets"
+              className="h-8 w-full rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] pl-8 pr-3 text-[12px] text-[var(--lh-text)] placeholder:text-[#64748b] focus:border-[#22c55e] focus:outline-none"
+            />
+          </form>
+
+          {/* Currency Balance Pills (Cash, Gold, Energy) */}
+          <div className="flex flex-wrap items-center gap-2 text-[11px] font-bold tabular-nums">
+            <button
+              type="button"
+              onClick={onOpenCoinStore}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2.5 py-1 text-[#22c55e] hover:border-[#22c55e]/60 cursor-pointer"
+              title="Pet Cash Balance"
+            >
+              <DollarSign className="h-3.5 w-3.5" />
+              <span>Cash:</span>
+              <span className="text-[var(--lh-text)]">
+                <CashDisplay value={activeUser.petCash} />
+              </span>
+            </button>
+
+            <button
+              type="button"
+              onClick={onOpenCoinStore}
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2.5 py-1 text-[var(--lh-gold)] hover:border-[var(--lh-gold)]/60 cursor-pointer"
+              title="Gold Balance"
+            >
+              <Coins className="h-3.5 w-3.5" />
+              <span>Gold:</span>
+              <span className="text-[var(--lh-text)]">{activeUser.coins.toLocaleString()}</span>
+            </button>
+
+            <div
+              className="inline-flex items-center gap-1.5 rounded-full border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2.5 py-1 text-[var(--lh-link)]"
+              title="Daily action energy"
+            >
+              <Zap className="h-3.5 w-3.5 fill-[var(--lh-link)]/30" />
+              <span>Energy:</span>
+              <span className="text-[var(--lh-text)]">
+                {energy}/{MAX_ENERGY}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* Sub-Tabs Bar */}
+        <nav
+          aria-label="Pets game navigation"
+          className="border-t border-[var(--lh-border)] bg-[var(--lh-sub)]"
+        >
+          <div className="mx-auto flex max-w-[1160px] items-center justify-start sm:justify-center gap-1 overflow-x-auto no-scrollbar px-4 py-1.5">
+            {subNavTabs.map((tab) => {
+              const active = normalizedTab === tab.id;
+              return (
                 <button
-                  key={t.id}
+                  key={tab.id}
                   type="button"
-                  onClick={() => setTier(t.id)}
-                  className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                    tier === t.id
-                      ? 'bg-slate-900 text-white'
-                      : 'border border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+                  onClick={() => onChangeSubTab(tab.id)}
+                  className={`shrink-0 whitespace-nowrap rounded-md px-3 py-1.5 text-[12px] font-semibold transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-[var(--lh-hover)] text-[var(--lh-text)] shadow-[inset_0_-2px_0_#22c55e]'
+                      : 'text-[var(--lh-muted)] hover:bg-[var(--lh-hover)]/60 hover:text-[var(--lh-text)]'
                   }`}
                 >
-                  {t.label}
+                  {tab.label}
+                  {typeof tab.count === 'number' && (
+                    <span className="ml-1 text-[10px] font-bold text-[var(--lh-gold)] tabular-nums">
+                      ({tab.count})
+                    </span>
+                  )}
                 </button>
-              ))}
-            </div>
-
-            <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-4">
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  Min Value ($)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={minValInput}
-                  onChange={(e) => setMinValInput(e.target.value)}
-                  placeholder="e.g. 500"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 tabular-nums focus:border-[#2563eb] focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  Max Value ($)
-                </label>
-                <input
-                  type="number"
-                  min={0}
-                  value={maxValInput}
-                  onChange={(e) => setMaxValInput(e.target.value)}
-                  placeholder="e.g. 15000"
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-xs text-slate-900 tabular-nums focus:border-[#2563eb] focus:bg-white focus:outline-none"
-                />
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  Ownership Status
-                </label>
-                <select
-                  value={ownershipFilter}
-                  onChange={(e) => setOwnershipFilter(e.target.value as OwnershipFilter)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 focus:border-[#2563eb] focus:bg-white focus:outline-none"
-                >
-                  <option value="all">All Pets</option>
-                  <option value="unowned">Unowned / Free Agents</option>
-                  <option value="owned">Owned by Someone</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  Gender
-                </label>
-                <select
-                  value={genderFilter}
-                  onChange={(e) => setGenderFilter(e.target.value as 'All' | Gender)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 focus:border-[#2563eb] focus:bg-white focus:outline-none"
-                >
-                  <option value="All">All Genders</option>
-                  <option value="Woman">Women</option>
-                  <option value="Man">Men</option>
-                  <option value="Non-binary">Non-binary</option>
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  Country
-                </label>
-                <select
-                  value={countryFilter}
-                  onChange={(e) => setCountryFilter(e.target.value)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 focus:border-[#2563eb] focus:bg-white focus:outline-none"
-                >
-                  <option value="ALL">All Countries</option>
-                  {COUNTRY_OPTIONS.map((c) => (
-                    <option key={c.code} value={c.code}>
-                      {c.flag} {c.name}
-                    </option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  Location / Name
-                </label>
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
-                  <input
-                    type="text"
-                    value={locationQuery}
-                    onChange={(e) => setLocationQuery(e.target.value)}
-                    placeholder="City or name..."
-                    className="w-full rounded-lg border border-slate-200 bg-slate-50 py-2 pl-8 pr-2.5 text-xs text-slate-900 focus:border-[#2563eb] focus:bg-white focus:outline-none"
-                  />
-                </div>
-              </div>
-              <div>
-                <label className="mb-1 block text-[11px] font-semibold text-slate-600">
-                  Sort By
-                </label>
-                <select
-                  value={sortBy}
-                  onChange={(e) => setSortBy(e.target.value as SortKey)}
-                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs text-slate-900 focus:border-[#2563eb] focus:bg-white focus:outline-none"
-                >
-                  <option value="lowest">Lowest Price</option>
-                  <option value="highest">Highest Value</option>
-                  <option value="active">Recently Active</option>
-                </select>
-              </div>
-            </div>
+              );
+            })}
           </div>
+        </nav>
+      </div>
 
-          <div className="flex items-center justify-between text-xs text-slate-500">
-            <span className="tabular-nums">
-              {filteredBuyPets.length} {filteredBuyPets.length === 1 ? 'pet' : 'pets'} matched
-            </span>
-            <span>+10% Pet Value · +5% Cash Bonus to Pet · +5% Profit to Owner</span>
-          </div>
-
-          {filteredBuyPets.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center shadow-xs">
-              <p className="font-display text-lg font-bold text-slate-900">
-                No pets match those filters
-              </p>
-              <button
-                type="button"
-                onClick={resetSearchFilters}
-                className="mt-4 rounded-lg bg-slate-900 px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 cursor-pointer"
-              >
-                Show All Pets
-              </button>
-            </div>
-          ) : (
-            <div className="grid gap-3 sm:grid-cols-2">
-              {filteredBuyPets.map((member) => {
-                const isMine = member.ownerId === activeUser.id;
-                const owner = member.ownerId ? usersById[member.ownerId] : null;
-                const isWished = wishListIds.includes(member.id);
-                const canAfford = activeUser.petCash >= member.petValue;
-                const nextValue = Math.round(member.petValue * 1.1);
-                const bonusToPet = Math.round(member.petValue * 0.05);
-                const ownedCount = ownedCountByOwner[member.id] ?? 0;
-                const memberStats = getUserAssetStats(member, appState.users);
-
-                return (
-                  <article
-                    key={member.id}
-                    className={`flex flex-col rounded-xl border bg-white p-4 shadow-xs transition-shadow hover:shadow-md ${
-                      isMine ? 'border-emerald-300' : 'border-slate-200'
-                    }`}
+      {/* BODY CONTENT */}
+      <div className="mx-auto max-w-[1160px] px-4 py-5 pb-24 lg:pb-10">
+        {/* 2. MAIN DASHBOARD (TWO-COLUMN SPLIT) */}
+        {normalizedTab === 'home' && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 items-start">
+            {/* LEFT COLUMN */}
+            <div className="space-y-4">
+              {/* Logged-in User's Pet Card */}
+              <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+                <div className="flex flex-col gap-3.5 sm:flex-row sm:items-start">
+                  <button
+                    type="button"
+                    onClick={() => onChangeSubTab('profile')}
+                    className="shrink-0 cursor-pointer self-start"
                   >
-                    <div className="flex items-start gap-3">
+                    <Avatar
+                      src={activeUser.avatar}
+                      name={activeUser.name}
+                      className="h-[88px] w-[88px] rounded-md border-2 border-[var(--lh-gold)]/60 bg-[var(--lh-border)]"
+                      online={isUserVisiblyOnline(activeUser)}
+                    />
+                  </button>
+
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h1 className="truncate font-display text-[17px] font-extrabold text-[var(--lh-link)]">
+                        {activeUser.name}
+                      </h1>
+                      <span className="inline-flex items-center gap-1 rounded bg-[var(--lh-gold)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--lh-gold-ink)]">
+                        <Crown className="h-3 w-3" />
+                        {getVipTag(activeUser.petValue, activeRank) ?? 'VIP'}
+                      </span>
+                    </div>
+
+                    <div className="mt-2 grid max-w-[280px] grid-cols-[96px_1fr] gap-y-1 text-[12px]">
+                      <span className="text-[var(--lh-muted)]">Cash:</span>
+                      <span className="font-bold text-[var(--lh-gold)] tabular-nums">
+                        <CashDisplay value={activeUser.petCash} />
+                      </span>
+                      <span className="text-[var(--lh-muted)]">Value:</span>
+                      <span className="font-bold text-[var(--lh-gold)] tabular-nums">
+                        <CashDisplay value={activeUser.petValue} />
+                      </span>
+                      <span className="text-[var(--lh-muted)]">Pets Owned:</span>
+                      <span className="font-bold text-[var(--lh-text)] tabular-nums">
+                        {activeStats.ownedPetsCount}
+                      </span>
+                      <span className="text-[var(--lh-muted)]">Assets:</span>
+                      <span className="font-bold text-[var(--lh-gold)] tabular-nums">
+                        <CashDisplay value={activeStats.totalAssets} />
+                      </span>
+                      <span className="text-[var(--lh-muted)]">Rank:</span>
+                      <span className="font-bold text-[var(--lh-text)] tabular-nums">
+                        {activeRank ? `#${activeRank.toLocaleString()}` : 'Unranked'}
+                      </span>
+                    </div>
+
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
                       <button
                         type="button"
-                        onClick={() => onViewProfile(member.id)}
-                        className="shrink-0 cursor-pointer"
+                        onClick={onOpenCoinStore}
+                        className="rounded-md bg-[#22c55e] px-3.5 py-1.5 text-[12px] font-bold text-white transition-colors hover:bg-[#16a34a] cursor-pointer"
                       >
-                        <Avatar
-                          src={member.avatar}
-                          name={member.name}
-                          className="h-18 w-18 rounded-xl border border-slate-200"
-                          online={isUserVisiblyOnline(member)}
-                          showGifBadge
-                        />
+                        Buy Cash
                       </button>
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-start justify-between gap-2">
-                          <button
-                            type="button"
-                            onClick={() => onViewProfile(member.id)}
-                            className="truncate font-display text-base font-bold text-slate-900 hover:text-[#e11d48] cursor-pointer"
-                          >
-                            {member.name}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onToggleWishList(member.id)}
-                            aria-label={isWished ? 'Remove from Wish List' : 'Add to Wish List'}
-                            className="shrink-0 rounded-md p-1 text-slate-400 hover:bg-amber-50 hover:text-amber-500 cursor-pointer"
-                          >
-                            <Star
-                              className={`h-4 w-4 ${
-                                isWished ? 'fill-amber-400 text-amber-500' : ''
-                              }`}
-                            />
-                          </button>
-                        </div>
-                        <p className="text-xs text-slate-500">
-                          {getCountryMeta(member.countryCode).flag} {member.age} · {member.city} · {member.gender}
-                        </p>
-                        <p className="mt-0.5 text-[11px] font-medium text-slate-600">
-                          Owner:{' '}
-                          {isMine ? (
-                            <span className="font-bold text-emerald-700">You</span>
-                          ) : owner ? (
-                            <button
-                              type="button"
-                              onClick={() => onViewProfile(owner.id)}
-                              className="font-semibold text-[#2563eb] hover:underline cursor-pointer"
-                            >
-                              {owner.name.split(' ')[0]}
-                            </button>
-                          ) : (
-                            <span className="font-semibold text-emerald-700">Free Agent</span>
-                          )}
-                          <span className="mx-1.5 text-slate-300">·</span>
-                          Owns {ownedCount}
-                        </p>
-                        <div className="mt-1.5">
-                          <BadgeStrip achievements={getUserAchievements(member.id)} compact />
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-2.5">
-                      <InterestTags
-                        interests={member.interests}
-                        activeUserInterests={activeUser.interests}
-                        highlightShared
-                        maxVisible={3}
-                        onSelectTag={onSelectInterest}
-                      />
-                    </div>
-
-                    <div className="mt-3 rounded-lg bg-slate-50 p-3 space-y-2">
-                      <div className="flex items-center justify-between gap-2">
-                        <div>
-                          <div className="mb-1">
-                            <TierBadge value={member.petValue} compact />
-                          </div>
-                          <p className="font-display text-xl font-extrabold text-emerald-700">
-                            <CashDisplay value={member.petValue} />
-                          </p>
-                        </div>
-                        <div className="text-right text-[11px]">
-                          <p className="inline-flex items-center gap-0.5 font-semibold text-slate-700">
-                            <TrendingUp className="h-3 w-3 text-emerald-600" />
-                            Next: <CashDisplay value={nextValue} />
-                          </p>
-                          <p className="text-slate-500">
-                            Pet bonus: +<CashDisplay value={Math.round((nextValue - member.petValue) * 0.5)} />
-                          </p>
-                        </div>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 border-t border-slate-200 pt-2 text-[11px]">
-                        <div>
-                          <p className="text-[10px] font-semibold uppercase text-slate-400">Cash</p>
-                          <p className="font-bold text-emerald-700">
-                            <CashDisplay value={member.petCash} />
-                          </p>
-                        </div>
-                        <div className="text-center">
-                          <p className="text-[10px] font-semibold uppercase text-slate-400">Assets</p>
-                          <p className="font-bold text-[#2563eb]">
-                            <CashDisplay value={memberStats.totalAssets} />
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="text-[10px] font-semibold uppercase text-slate-400">Ratio</p>
-                          <p className="font-bold text-slate-700 tabular-nums">
-                            {memberStats.cashToAssetRatio}%
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-
-                    <div className="mt-3">
-                      <PetActionButtons
-                        target={member}
-                        activeUser={activeUser}
-                        isWished={isWished}
-                        onBuyPet={onBuyPet}
-                        onBuyAgainPet={onBuyAgainPet}
-                        onToggleWishList={onToggleWishList}
-                      />
-                    </div>
-
-                    {isMine && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setTreatTargetId((prev) => (prev === member.id ? null : member.id))
-                        }
-                        className="mt-2 inline-flex w-full items-center justify-center gap-1 rounded-lg border border-blue-200 bg-blue-50 py-1.5 text-xs font-bold text-[#2563eb] hover:bg-blue-100 cursor-pointer"
-                      >
-                        <Gift className="h-3.5 w-3.5" />
-                        Give Gift / Treat
-                      </button>
-                    )}
-
-                    {renderTreatPicker(member)}
-                  </article>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 3. WISH LIST SUB-TAB (People You Want to Buy) */}
-      {activeSubTab === 'wish-list' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 shadow-xs">
-            <div>
-              <h2 className="inline-flex items-center gap-1.5 font-display text-base font-extrabold text-slate-900">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
-                My Wish List ({wishedUsers.length})
-              </h2>
-              <p className="text-xs text-slate-500">
-                Players you&apos;ve saved to buy later · Compare Value, Cash &amp; Assets before poaching
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onChangeSubTab('wishers')}
-              className="rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-bold text-amber-800 hover:bg-amber-100 cursor-pointer"
-            >
-              View My Wishers ({wisherUsers.length}) →
-            </button>
-          </div>
-
-          {wishedUsers.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center shadow-xs">
-              <Star className="mx-auto h-9 w-9 text-slate-300" />
-              <h2 className="mt-3 font-display text-lg font-bold text-slate-900">
-                Your Wish List is empty
-              </h2>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
-                Click &ldquo;☆ Add to Wish List&rdquo; on any profile or in Buy Pets to track pets you want to buy later.
-              </p>
-              <button
-                type="button"
-                onClick={() => onChangeSubTab('buy-pets')}
-                className="mt-4 rounded-lg bg-[#2563eb] px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 cursor-pointer"
-              >
-                Explore Buy Pets
-              </button>
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-4 py-2.5">Member</th>
-                      <th className="px-3 py-2.5 text-right">Value</th>
-                      <th className="px-3 py-2.5 text-right">Cash</th>
-                      <th className="px-3 py-2.5 text-right">Assets</th>
-                      <th className="px-3 py-2.5">Owner</th>
-                      <th className="px-3 py-2.5">Affordability</th>
-                      <th className="px-4 py-2.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {wishedUsers.map((member) => {
-                      const owner = member.ownerId ? usersById[member.ownerId] : null;
-                      const isMine = member.ownerId === activeUser.id;
-                      const memberStats = getUserAssetStats(member, appState.users);
-                      const requiredCost = isMine
-                        ? getBuyAgainCost(member.petValue)
-                        : member.petValue;
-                      const shortfall = Math.max(0, requiredCost - activeUser.petCash);
-                      const canAfford = shortfall === 0;
-
-                      return (
-                        <tr key={member.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3">
-                            <button
-                              type="button"
-                              onClick={() => onViewProfile(member.id)}
-                              className="group flex items-center gap-2.5 text-left cursor-pointer min-w-[160px]"
-                            >
-                              <Avatar
-                                src={member.avatar}
-                                name={member.name}
-                                className="h-11 w-11 shrink-0 rounded-lg border border-slate-200"
-                                online={isUserVisiblyOnline(member)}
-                                showGifBadge
-                              />
-                              <div className="min-w-0">
-                                <p className="truncate font-display text-xs font-extrabold text-slate-900 group-hover:text-[#e11d48]">
-                                  {member.name}, {member.age}
-                                </p>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                                  <span className="text-[10px] text-slate-500">{member.city}</span>
-                                  <TierBadge value={member.petValue} compact />
-                                </div>
-                              </div>
-                            </button>
-                          </td>
-                          <td className="px-3 py-3 text-right font-extrabold text-[#e11d48] whitespace-nowrap">
-                            <CashDisplay value={member.petValue} />
-                          </td>
-                          <td className="px-3 py-3 text-right font-bold text-emerald-700 whitespace-nowrap">
-                            <CashDisplay value={member.petCash} />
-                          </td>
-                          <td className="px-3 py-3 text-right font-bold text-[#2563eb] whitespace-nowrap">
-                            <CashDisplay value={memberStats.totalAssets} />
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
-                            {isMine ? (
-                              <span className="font-bold text-emerald-700">You</span>
-                            ) : owner ? (
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(owner.id)}
-                                className="font-semibold text-[#2563eb] hover:underline cursor-pointer"
-                              >
-                                {owner.name.split(' ')[0]}
-                              </button>
-                            ) : (
-                              <span className="font-semibold text-emerald-700">Free Agent</span>
-                            )}
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
-                            {canAfford ? (
-                              <span className="font-bold text-emerald-700">
-                                ✅ You can afford!
-                              </span>
-                            ) : (
-                              <span className="font-semibold text-slate-500">
-                                Need <CashDisplay value={shortfall} className="font-bold text-slate-700" /> more
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex flex-wrap items-center justify-end gap-2">
-                              <PetActionButtons
-                                target={member}
-                                activeUser={activeUser}
-                                isWished={true}
-                                onBuyPet={onBuyPet}
-                                onBuyAgainPet={onBuyAgainPet}
-                                onToggleWishList={onToggleWishList}
-                                compact
-                                hideWishList
-                              />
-                              <button
-                                type="button"
-                                onClick={() => onToggleWishList(member.id)}
-                                title="Remove from Wish List"
-                                className="inline-flex items-center gap-1 rounded-md px-2 py-1 text-[11px] font-semibold text-slate-500 hover:bg-rose-50 hover:text-[#e11d48] cursor-pointer"
-                              >
-                                <X className="h-3 w-3" />
-                                Remove
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 3B. WISHERS SUB-TAB (People Who Want to Buy You) */}
-      {activeSubTab === 'wishers' && (
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-200 bg-amber-50/70 px-4 py-3 shadow-xs">
-            <div>
-              <h2 className="inline-flex items-center gap-1.5 font-display text-base font-extrabold text-slate-900">
-                <Star className="h-4 w-4 fill-amber-400 text-amber-500" />
-                My Wishers ({wisherUsers.length})
-              </h2>
-              <p className="text-xs text-slate-600">
-                Members who have <strong>you</strong> on their Wish List! Send Luv or a quick message to encourage them to buy you and boost your value.
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => onChangeSubTab('wish-list')}
-              className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
-              View My Wish List ({wishedUsers.length}) →
-            </button>
-          </div>
-
-          {wisherUsers.length === 0 ? (
-            <div className="rounded-xl border border-slate-200 bg-white px-6 py-14 text-center shadow-xs">
-              <Heart className="mx-auto h-9 w-9 text-rose-200" />
-              <h2 className="mt-3 font-display text-lg font-bold text-slate-900">
-                No Wishers yet
-              </h2>
-              <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
-                Send Daily Luv, stay active in Meet Me, or update your avatar with an animated GIF to attract buyers!
-              </p>
-              <button
-                type="button"
-                onClick={() => onGoToTab('browse', 'all')}
-                className="mt-4 rounded-lg bg-[#e11d48] px-4 py-2 text-xs font-bold text-white hover:bg-rose-700 cursor-pointer"
-              >
-                Meet Members
-              </button>
-            </div>
-          ) : (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-              <div className="overflow-x-auto">
-                <table className="w-full text-left text-xs">
-                  <thead className="border-b border-slate-200 bg-slate-50 text-[10px] font-bold uppercase tracking-wide text-slate-500">
-                    <tr>
-                      <th className="px-4 py-2.5">Wisher</th>
-                      <th className="px-3 py-2.5 text-right">Their Cash</th>
-                      <th className="px-3 py-2.5 text-right">Their Value</th>
-                      <th className="px-3 py-2.5">Current Owner</th>
-                      <th className="px-4 py-2.5 text-right">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100">
-                    {wisherUsers.map((wisher) => {
-                      const owner = wisher.ownerId ? usersById[wisher.ownerId] : null;
-                      const isMine = wisher.ownerId === activeUser.id;
-                      const canBuyMeNow = wisher.petCash >= activeUser.petValue;
-                      const buyCost = isMine
-                        ? getBuyAgainCost(wisher.petValue)
-                        : wisher.petValue;
-
-                      return (
-                        <tr key={wisher.id} className="hover:bg-slate-50/70">
-                          <td className="px-4 py-3">
-                            <button
-                              type="button"
-                              onClick={() => onViewProfile(wisher.id)}
-                              className="group flex items-center gap-2.5 text-left cursor-pointer min-w-[160px]"
-                            >
-                              <Avatar
-                                src={wisher.avatar}
-                                name={wisher.name}
-                                className="h-11 w-11 shrink-0 rounded-lg border border-slate-200"
-                                online={isUserVisiblyOnline(wisher)}
-                                showGifBadge
-                              />
-                              <div className="min-w-0">
-                                <p className="truncate font-display text-xs font-extrabold text-slate-900 group-hover:text-[#e11d48]">
-                                  {wisher.name}, {wisher.age}
-                                </p>
-                                <div className="mt-0.5 flex flex-wrap items-center gap-1">
-                                  <span className="text-[10px] text-slate-500">{wisher.city}</span>
-                                  <TierBadge value={wisher.petValue} compact />
-                                </div>
-                              </div>
-                            </button>
-                          </td>
-                          <td className="px-3 py-3 text-right whitespace-nowrap">
-                            <p className="font-extrabold text-emerald-700">
-                              <CashDisplay value={wisher.petCash} />
-                            </p>
-                            <p
-                              className={`text-[10px] font-semibold ${
-                                canBuyMeNow ? 'text-emerald-600' : 'text-slate-400'
-                              }`}
-                            >
-                              {canBuyMeNow ? 'Can buy you now!' : 'Saving up'}
-                            </p>
-                          </td>
-                          <td className="px-3 py-3 text-right font-extrabold text-[#e11d48] whitespace-nowrap">
-                            <CashDisplay value={wisher.petValue} />
-                          </td>
-                          <td className="px-3 py-3 whitespace-nowrap">
-                            {isMine ? (
-                              <span className="font-bold text-emerald-700">You</span>
-                            ) : owner ? (
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(owner.id)}
-                                className="font-semibold text-[#2563eb] hover:underline cursor-pointer"
-                              >
-                                {owner.name.split(' ')[0]}
-                              </button>
-                            ) : (
-                              <span className="font-semibold text-emerald-700">Free Agent</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right">
-                            <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  isMine ? onBuyAgainPet(wisher.id) : onBuyPet(wisher.id)
-                                }
-                                className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1.5 text-[11px] font-bold whitespace-nowrap cursor-pointer ${
-                                  isMine
-                                    ? 'bg-amber-400 text-slate-950 hover:bg-amber-500'
-                                    : 'bg-emerald-600 text-white hover:bg-emerald-700'
-                                }`}
-                              >
-                                <PawPrint className="h-3 w-3" />
-                                {isMine
-                                  ? `Buy Again (+${formatShortCash(buyCost)})`
-                                  : `Buy Your Wisher (${formatShortCash(buyCost)})`}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenSendLuv(wisher.id)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#e11d48] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-rose-700 whitespace-nowrap cursor-pointer"
-                              >
-                                <Heart className="h-3 w-3" />
-                                Send Luv
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onOpenChat(wisher.id)}
-                                className="inline-flex items-center gap-1 rounded-lg bg-[#2563eb] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-blue-700 whitespace-nowrap cursor-pointer"
-                              >
-                                <MessageCircle className="h-3 w-3" />
-                                Message
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-        </div>
-      )}
-
-      {/* 4. TOP PETS LEADERBOARD */}
-      {activeSubTab === 'top-pets' && (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3">
-            <h2 className="inline-flex items-center gap-1.5 font-display text-base font-bold text-slate-900">
-              <Crown className="h-4 w-4 text-amber-500" />
-              Top Pets Leaderboard
-            </h2>
-            <span className="text-xs text-slate-500">Ranked by Pet Value ($)</span>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-sm">
-              <thead className="border-b border-slate-100 text-[11px] font-bold text-slate-500 bg-slate-50/50">
-                <tr>
-                  <th className="px-4 py-2.5">Rank</th>
-                  <th className="px-4 py-2.5">Pet</th>
-                  <th className="px-4 py-2.5">Badges</th>
-                  <th className="px-4 py-2.5">Current Owner</th>
-                  <th className="px-4 py-2.5 text-right">Pet Value</th>
-                  <th className="px-4 py-2.5 text-right">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {topPets.map((member, idx) => {
-                  const owner = member.ownerId ? usersById[member.ownerId] : null;
-                  const isSelf = member.id === activeUser.id;
-                  const isMine = member.ownerId === activeUser.id;
-
-                  return (
-                    <tr key={member.id} className="hover:bg-slate-50/70">
-                      <td className="px-4 py-3 font-display font-extrabold text-slate-500 tabular-nums">
-                        #{idx + 1}
-                      </td>
-                      <td className="px-4 py-3">
+                      {dailyBonusAvailable && (
                         <button
                           type="button"
-                          onClick={() => onViewProfile(member.id)}
-                          className="flex items-center gap-2.5 text-left cursor-pointer"
+                          onClick={handleClaimBonusAndEnergy}
+                          className="inline-flex items-center gap-1 rounded-md border border-[var(--lh-gold)]/50 bg-[var(--lh-gold)]/15 px-3 py-1.5 text-[12px] font-bold text-[var(--lh-gold)] hover:bg-[var(--lh-gold)]/25 cursor-pointer"
                         >
-                          <Avatar
-                            src={member.avatar}
-                            name={member.name}
-                            className="h-10 w-10 rounded-full"
-                            online={isUserVisiblyOnline(member)}
-                            showGifBadge
-                          />
-                          <div>
-                            <p className="font-bold text-slate-900 hover:text-[#e11d48]">
-                              {member.name}
-                            </p>
-                            <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-slate-500">
-                              <span>{member.age} · {member.city}</span>
-                              <TierBadge value={member.petValue} compact />
-                            </div>
-                          </div>
+                          <Zap className="h-3.5 w-3.5" />
+                          Daily Bonus
                         </button>
-                      </td>
-                      <td className="px-4 py-3">
-                        <BadgeStrip achievements={getUserAchievements(member.id)} compact />
-                      </td>
-                      <td className="px-4 py-3 text-xs">
-                        {owner ? (
-                          <button
-                            type="button"
-                            onClick={() => onViewProfile(owner.id)}
-                            className="font-semibold text-[#2563eb] hover:underline cursor-pointer"
-                          >
-                            {owner.id === activeUser.id ? 'You' : owner.name}
-                          </button>
-                        ) : (
-                          <span className="font-semibold text-emerald-700">Unowned</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right font-display font-extrabold text-emerald-700">
-                        <CashDisplay value={member.petValue} />
-                      </td>
-                      <td className="px-4 py-3 text-right">
-                        {isSelf ? (
-                          <span className="text-xs text-slate-400">You</span>
-                        ) : (
-                          <div className="inline-flex justify-end">
-                            <PetActionButtons
-                              target={member}
-                              activeUser={activeUser}
-                              isWished={wishListIds.includes(member.id)}
-                              onBuyPet={onBuyPet}
-                              onBuyAgainPet={onBuyAgainPet}
-                              onToggleWishList={onToggleWishList}
-                              compact
-                              hideWishList
-                            />
-                          </div>
-                        )}
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      )}
-
-      {/* 5. PET ACTIVITY LEDGER */}
-      {activeSubTab === 'activity' && (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-xs">
-          <div className="flex items-center justify-between border-b border-slate-100 bg-slate-50 px-4 py-3">
-            <h2 className="inline-flex items-center gap-1.5 font-display text-base font-bold text-slate-900">
-              <History className="h-4 w-4 text-[#2563eb]" />
-              Pet Activity Ledger
-            </h2>
-            <span className="text-xs text-slate-500 tabular-nums">
-              {sortedActivity.length} recorded transactions
-            </span>
-          </div>
-
-          {sortedActivity.length === 0 ? (
-            <p className="p-8 text-center text-sm text-slate-500">
-              No pet activity yet. Buy, flip, treat, or release a pet to see ledger entries!
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100">
-              {sortedActivity.map((entry) => {
-                const actor = usersById[entry.actorId];
-                const target = usersById[entry.targetId];
-                const prevOwner = entry.previousOwnerId
-                  ? usersById[entry.previousOwnerId]
-                  : null;
-                if (!actor || !target) return null;
-
-                return (
-                  <div
-                    key={entry.id}
-                    className="flex flex-col gap-2 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between"
-                  >
-                    <div className="flex items-start gap-3 min-w-0">
-                      <Avatar src={target.avatar} name={target.name} className="h-10 w-10 rounded-lg" />
-                      <div className="min-w-0">
-                        <p className="text-sm text-slate-800 leading-snug">
-                          {entry.type === 'buy' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(actor.id)}
-                                className="font-bold text-slate-900 hover:text-[#e11d48] cursor-pointer"
-                              >
-                                {actor.name}
-                              </button>{' '}
-                              bought{' '}
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(target.id)}
-                                className="font-bold text-[#2563eb] hover:underline cursor-pointer"
-                              >
-                                {target.name}
-                              </button>{' '}
-                              for{' '}
-                              <strong className="tabular-nums">{formatCash(entry.amount)}</strong>
-                              {prevOwner ? ` from ${prevOwner.name}` : ' (free agent)'}.
-                            </>
-                          )}
-                          {entry.type === 'buy_again' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(actor.id)}
-                                className="font-bold text-slate-900 hover:text-[#e11d48] cursor-pointer"
-                              >
-                                {actor.name}
-                              </button>{' '}
-                              used <strong>Buy Again</strong> on{' '}
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(target.id)}
-                                className="font-bold text-[#2563eb] hover:underline cursor-pointer"
-                              >
-                                {target.name}
-                              </button>{' '}
-                              paying the 10% difference of{' '}
-                              <strong className="text-amber-700 tabular-nums">
-                                <CashDisplay value={entry.amount} />
-                              </strong>
-                              .
-                            </>
-                          )}
-                          {entry.type === 'sell' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(actor.id)}
-                                className="font-bold text-slate-900 hover:text-[#e11d48] cursor-pointer"
-                              >
-                                {actor.name}
-                              </button>{' '}
-                              released{' '}
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(target.id)}
-                                className="font-bold text-[#2563eb] hover:underline cursor-pointer"
-                              >
-                                {target.name}
-                              </button>{' '}
-                              for a 60% refund of{' '}
-                              <strong className="text-emerald-700 tabular-nums">
-                                {formatCash(entry.amount)}
-                              </strong>
-                              .
-                            </>
-                          )}
-                          {entry.type === 'treat' && (
-                            <>
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(actor.id)}
-                                className="font-bold text-slate-900 hover:text-[#e11d48] cursor-pointer"
-                              >
-                                {actor.name}
-                              </button>{' '}
-                              gave {entry.treatEmoji}{' '}
-                              <strong>{entry.treatName}</strong> to{' '}
-                              <button
-                                type="button"
-                                onClick={() => onViewProfile(target.id)}
-                                className="font-bold text-[#2563eb] hover:underline cursor-pointer"
-                              >
-                                {target.name}
-                              </button>{' '}
-                              (paid{' '}
-                              <strong className="tabular-nums">
-                                {entry.currency === 'cash'
-                                  ? formatCash(entry.amount)
-                                  : `🪙 ${entry.amount} Gold`}
-                              </strong>
-                              ).
-                            </>
-                          )}
-                        </p>
-
-                        <p className="mt-0.5 text-xs text-slate-500 tabular-nums">
-                          New Value: <strong className="text-emerald-700">{formatCash(entry.newValue)}</strong>
-                          {typeof entry.petBonus === 'number' && (
-                            <> · Pet 5% Bonus: +{formatCash(entry.petBonus)}</>
-                          )}
-                          {typeof entry.ownerPayout === 'number' && prevOwner && (
-                            <>
-                              {' '}
-                              · {prevOwner.name.split(' ')[0]} Payout: {formatCash(entry.ownerPayout)} (+
-                              {formatCash(entry.ownerProfit ?? 0)} profit)
-                            </>
-                          )}
-                        </p>
-                      </div>
+                      )}
                     </div>
-
-                    <span className="shrink-0 text-[11px] font-medium text-slate-400 tabular-nums">
-                      {formatRelativeTime(entry.createdAt)}
-                    </span>
                   </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-      )}
+                </div>
+              </section>
 
-      {/* 6. ACHIEVEMENTS & BADGES SUB-TAB */}
-      {activeSubTab === 'achievements' && (
-        <div className="space-y-5">
-          {/* Summary Banner */}
-          <div className="flex flex-col gap-4 rounded-xl border border-amber-200 bg-gradient-to-r from-amber-50 via-white to-rose-50 p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between">
-            <div className="flex items-start gap-3">
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-amber-400 text-slate-900 shadow-xs">
-                <Award className="h-6 w-6" />
-              </div>
-              <div>
-                <h2 className="font-display text-lg font-extrabold text-slate-900">
-                  Achievements &amp; Badges ({unlockedTotal} / {activeUserAchievements.length})
-                </h2>
-                <p className="text-xs text-slate-600">
-                  Each badge you unlock automatically rewards{' '}
-                  <strong className="text-emerald-700">+$2,500 Pet Cash</strong> to your wallet and displays on your profile!
-                </p>
-              </div>
-            </div>
-            <div className="text-left sm:text-right shrink-0">
-              <p className="text-[11px] font-semibold text-slate-500">Bonuses Earned</p>
-              <p className="font-display text-2xl font-extrabold text-emerald-700 tabular-nums">
-                {formatCash(totalRewardsEarned)}
-              </p>
-            </div>
-          </div>
+              {/* Suggested Pets Vertical Feed */}
+              <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+                <div className="mb-3 flex items-center justify-between border-b border-[var(--lh-border)] pb-2">
+                  <h2 className="text-[14px] font-bold text-[var(--lh-text)]">Suggested Pets</h2>
+                  <button
+                    type="button"
+                    onClick={() => onChangeSubTab('all-pets')}
+                    className="text-[12px] font-semibold text-[var(--lh-link)] hover:underline cursor-pointer"
+                  >
+                    See all
+                  </button>
+                </div>
+                <div className="divide-y divide-[var(--lh-border)]">
+                  {suggestedPets.map((pet) => renderPetFeedRow(pet, false))}
+                </div>
+              </section>
 
-          {/* Showcase Strip */}
-          <div className="rounded-xl border border-slate-200 bg-white p-4 shadow-xs">
-            <BadgeStrip achievements={activeUserAchievements} label="Your Showcase Strip" />
-          </div>
+              {/* Pets You Should Buy */}
+              <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+                <div className="mb-3 flex items-center justify-between border-b border-[var(--lh-border)] pb-2">
+                  <h2 className="text-[14px] font-bold text-[var(--lh-text)]">
+                    Pets You Should Buy
+                  </h2>
+                  <span className="text-[11px] font-medium text-[var(--lh-muted)]">
+                    Within your cash budget
+                  </span>
+                </div>
+                {petsYouShouldBuy.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-[var(--lh-muted)]">
+                    Claim your Daily Bonus or buy cash to unlock new pets.
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--lh-border)]">
+                    {petsYouShouldBuy.map((pet) => renderPetFeedRow(pet, false))}
+                  </div>
+                )}
+              </section>
 
-          {/* Progress Cards */}
-          <div className="grid gap-4 md:grid-cols-2">
-            {activeUserAchievements.map((badge) => (
-              <article
-                key={badge.id}
-                className={`flex flex-col justify-between rounded-xl border p-5 shadow-xs transition-shadow ${
-                  badge.unlocked
-                    ? 'border-amber-300 bg-gradient-to-br from-amber-50/50 to-white'
-                    : 'border-slate-200 bg-white'
-                }`}
-              >
-                <div>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="flex items-center gap-3">
+              {/* Achievements Circular Badges */}
+              <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+                <div className="mb-3 flex items-center justify-between border-b border-[var(--lh-border)] pb-2">
+                  <h2 className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[var(--lh-text)]">
+                    <Award className="h-4 w-4 text-[var(--lh-gold)]" />
+                    Achievements
+                  </h2>
+                  <span className="text-[11px] font-bold text-[var(--lh-gold)] tabular-nums">
+                    {achievements.filter((a) => a.unlocked).length}/{achievements.length} Unlocked
+                  </span>
+                </div>
+                <div className="grid grid-cols-3 gap-3 sm:grid-cols-5">
+                  {achievements.map((badge) => (
+                    <button
+                      key={badge.id}
+                      type="button"
+                      onClick={() => onGoToTab(badge.actionTab, badge.actionSubTab)}
+                      title={`${badge.name}: ${badge.howToUnlock}`}
+                      className="flex flex-col items-center gap-1.5 text-center cursor-pointer group"
+                    >
                       <span
-                        className={`flex h-12 w-12 items-center justify-center rounded-xl text-2xl ${
+                        className={`relative flex h-14 w-14 items-center justify-center rounded-full border-2 text-2xl transition-transform group-hover:scale-105 ${
                           badge.unlocked
-                            ? 'bg-amber-100 shadow-2xs'
-                            : 'bg-slate-100 opacity-50 grayscale'
+                            ? 'border-[var(--lh-gold)] bg-[var(--lh-gold)]/15 shadow-[0_0_12px_rgba(251,191,36,0.25)]'
+                            : 'border-[var(--lh-border)] bg-[var(--lh-bg)] opacity-55 grayscale'
                         }`}
                       >
                         {badge.emoji}
                       </span>
-                      <div>
-                        <h3 className="font-display text-lg font-bold text-slate-900">
-                          {badge.name}
-                        </h3>
-                        <p className="text-xs text-slate-500">{badge.howToUnlock}</p>
-                      </div>
-                    </div>
-                    <span
-                      className={`shrink-0 text-xs font-bold tabular-nums ${
-                        badge.unlocked ? 'text-emerald-700' : 'text-slate-500'
-                      }`}
-                    >
-                      {badge.unlocked ? 'Unlocked ✓' : `+$${badge.rewardCash.toLocaleString()}`}
-                    </span>
-                  </div>
-
-                  {/* Progress Bar */}
-                  <div className="mt-4 space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px]">
-                      <span className="font-medium text-slate-600">{badge.displayProgress}</span>
-                      <span className="font-bold text-slate-900 tabular-nums">
-                        {badge.percent}%
+                      <span className="text-[11px] font-semibold leading-tight text-[var(--lh-text)] line-clamp-2">
+                        {badge.name}
                       </span>
-                    </div>
-                    <div className="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-                      <div
-                        className={`h-full rounded-full transition-all duration-300 ${
-                          badge.unlocked ? 'bg-emerald-500' : 'bg-[#e11d48]'
-                        }`}
-                        style={{ width: `${badge.percent}%` }}
-                      />
-                    </div>
-                  </div>
+                      <span className="text-[10px] font-semibold text-[var(--lh-muted)] tabular-nums">
+                        {badge.unlocked ? 'Unlocked' : `${badge.percent}%`}
+                      </span>
+                    </button>
+                  ))}
                 </div>
+              </section>
 
-                <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3">
-                  <span className="text-xs text-slate-500">
-                    {badge.unlocked
-                      ? `Reward claimed: +${formatCash(badge.rewardCash)} Pet Cash`
-                      : `Reward on unlock: +${formatCash(badge.rewardCash)}`}
-                  </span>
-                  {!badge.unlocked && (
+              {/* Weekly / Monthly Rankings */}
+              <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--lh-border)] pb-2">
+                  <h2 className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[var(--lh-text)]">
+                    <Trophy className="h-4 w-4 text-[var(--lh-gold)]" />
+                    Rankings
+                  </h2>
+                  <div className="flex items-center gap-1">
                     <button
                       type="button"
-                      onClick={() => onGoToTab(badge.actionTab, badge.actionSubTab)}
-                      className="text-xs font-bold text-[#2563eb] hover:underline cursor-pointer"
+                      onClick={() => setRankingPeriod('weekly')}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                        rankingPeriod === 'weekly'
+                          ? 'bg-[#22c55e] text-[#052e16]'
+                          : 'bg-[var(--lh-bg)] text-[var(--lh-muted)] hover:text-[var(--lh-text)]'
+                      }`}
                     >
-                      {badge.actionLabel} →
+                      Weekly
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => setRankingPeriod('monthly')}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-bold cursor-pointer ${
+                        rankingPeriod === 'monthly'
+                          ? 'bg-[#22c55e] text-[#052e16]'
+                          : 'bg-[var(--lh-bg)] text-[var(--lh-muted)] hover:text-[var(--lh-text)]'
+                      }`}
+                    >
+                      Monthly
+                    </button>
+                  </div>
+                </div>
+                <div className="divide-y divide-[var(--lh-border)]">
+                  {miniRankings.map((rec, i) => {
+                    const country = getCountryMeta(rec.countryCode);
+                    const isSelf = rec.userId === activeUser.id;
+                    const isMine = rec.user.ownerId === activeUser.id;
+                    return (
+                      <div
+                        key={rec.userId}
+                        className="flex items-center justify-between gap-2 py-2"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="w-6 shrink-0 text-center text-[12px] font-extrabold text-[var(--lh-gold)] tabular-nums">
+                            #{i + 1}
+                          </span>
+                          <Avatar
+                            src={rec.user.avatar}
+                            name={rec.username}
+                            className="h-8 w-8 shrink-0 rounded-md border border-[var(--lh-border)]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => onViewProfile(rec.userId)}
+                            className="truncate text-[12px] font-bold text-[var(--lh-link)] hover:underline cursor-pointer"
+                          >
+                            {country.flag} {rec.username}
+                            {isSelf ? ' (You)' : ''}
+                          </button>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-2">
+                          <span className="text-[12px] font-bold text-[var(--lh-gold)] tabular-nums">
+                            <CashDisplay
+                              value={rankingPeriod === 'weekly' ? rec.assetsValue : rec.playerValue}
+                            />
+                          </span>
+                          {!isSelf && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                isMine
+                                  ? handleBuyAgainWithEnergy(rec.userId)
+                                  : handleBuyWithEnergy(rec.userId)
+                              }
+                              className={`rounded-md px-2 py-1 text-[10px] font-bold text-white transition-colors cursor-pointer ${
+                                isMine
+                                  ? 'bg-[#3b82f6] hover:bg-[#2563eb]'
+                                  : 'bg-[#22c55e] hover:bg-[#16a34a]'
+                              }`}
+                            >
+                              {isMine ? 'Buy Again' : 'Buy Now'}
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => onChangeSubTab('leaderboards')}
+                  className="mt-2 w-full rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] py-1.5 text-[11px] font-semibold text-[var(--lh-link)] hover:bg-[var(--lh-hover)] cursor-pointer"
+                >
+                  View Full Top 10,000 Leaderboards
+                </button>
+              </section>
+
+              {/* What's New Live Activity Feed */}
+              <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+                <div className="mb-3 flex items-center justify-between border-b border-[var(--lh-border)] pb-2">
+                  <h2 className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[var(--lh-text)]">
+                    <Activity className="h-4 w-4 text-[#22c55e]" />
+                    What&apos;s New
+                  </h2>
+                  <span className="text-[11px] font-medium text-[var(--lh-muted)]">Live feed</span>
+                </div>
+                {recentActivity.length === 0 ? (
+                  <p className="py-4 text-center text-xs text-[var(--lh-muted)]">
+                    No recent trades yet. Buy a pet to kick off the feed!
+                  </p>
+                ) : (
+                  <div className="divide-y divide-[var(--lh-border)]">
+                    {recentActivity.map((entry) => {
+                      const actor = usersById[entry.actorId];
+                      const target = usersById[entry.targetId];
+                      if (!actor || !target) return null;
+                      return (
+                        <div key={entry.id} className="flex items-start gap-2.5 py-2.5 text-[12px]">
+                          <Avatar
+                            src={actor.avatar}
+                            name={actor.name}
+                            className="h-8 w-8 shrink-0 rounded-md border border-[var(--lh-border)]"
+                          />
+                          <div className="min-w-0 flex-1 leading-snug">
+                            <p className="text-[var(--lh-text)]">
+                              <button
+                                type="button"
+                                onClick={() => onViewProfile(actor.id)}
+                                className="font-bold text-[var(--lh-link)] hover:underline cursor-pointer"
+                              >
+                                {actor.name}
+                              </button>{' '}
+                              <span className="text-[var(--lh-muted)]">
+                                {entry.type === 'buy'
+                                  ? 'bought'
+                                  : entry.type === 'buy_again'
+                                  ? 'bought again'
+                                  : entry.type === 'sell'
+                                  ? 'released'
+                                  : `gave ${entry.treatEmoji ?? '🎁'} ${entry.treatName ?? 'a treat'} to`}
+                              </span>{' '}
+                              <button
+                                type="button"
+                                onClick={() => onViewProfile(target.id)}
+                                className="font-bold text-[var(--lh-link)] hover:underline cursor-pointer"
+                              >
+                                {target.name}
+                              </button>
+                            </p>
+                            <p className="mt-0.5 flex items-center gap-2 text-[11px] tabular-nums">
+                              <span className="font-semibold text-[var(--lh-gold)]">
+                                {entry.currency === 'cash'
+                                  ? formatShortCash(entry.amount)
+                                  : `${entry.amount} Gold`}
+                              </span>
+                              <span className="text-[#64748b]">·</span>
+                              <span className="text-[var(--lh-muted)]">
+                                {formatRelativeTime(entry.createdAt)}
+                              </span>
+                            </p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {/* RIGHT COLUMN */}
+            <div className="space-y-4">
+              {/* Owned By Card */}
+              <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+                <div className="mb-3 flex items-center justify-between border-b border-[var(--lh-border)] pb-2">
+                  <h2 className="text-[14px] font-bold text-[var(--lh-text)]">Owned by</h2>
+                  {activeOwner && (
+                    <span className="text-[11px] font-semibold text-[var(--lh-gold)]">
+                      Current Owner
+                    </span>
                   )}
                 </div>
-              </article>
-            ))}
+                {activeOwner ? (
+                  <div className="flex items-start gap-3.5">
+                    <button
+                      type="button"
+                      onClick={() => onViewProfile(activeOwner.id)}
+                      className="shrink-0 cursor-pointer"
+                    >
+                      <Avatar
+                        src={activeOwner.avatar}
+                        name={activeOwner.name}
+                        className="h-[76px] w-[76px] rounded-md border border-[var(--lh-border)] bg-[var(--lh-border)]"
+                        online={isUserVisiblyOnline(activeOwner)}
+                      />
+                    </button>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => onViewProfile(activeOwner.id)}
+                          className="truncate text-[14px] font-bold text-[var(--lh-link)] hover:underline cursor-pointer"
+                        >
+                          {activeOwner.name}
+                        </button>
+                        <span className="rounded bg-[var(--lh-gold)] px-1.5 py-0.5 text-[10px] font-extrabold text-[var(--lh-gold-ink)]">
+                          {getVipTag(
+                            activeOwner.petValue,
+                            rankByUserId[activeOwner.id]?.rank ?? null
+                          ) ?? 'OWNER'}
+                        </span>
+                      </div>
+                      <div className="mt-1.5 grid max-w-[240px] grid-cols-[78px_1fr] gap-y-0.5 text-[12px]">
+                        <span className="text-[var(--lh-muted)]">Value:</span>
+                        <span className="font-bold text-[var(--lh-gold)] tabular-nums">
+                          <CashDisplay value={activeOwner.petValue} />
+                        </span>
+                        <span className="text-[var(--lh-muted)]">Pets:</span>
+                        <span className="font-semibold text-[var(--lh-text)] tabular-nums">
+                          {ownedCountByOwner[activeOwner.id] ?? 0}
+                        </span>
+                        <span className="text-[var(--lh-muted)]">Rank:</span>
+                        <span className="font-semibold text-[var(--lh-text)] tabular-nums">
+                          {rankByUserId[activeOwner.id]?.rank
+                            ? `#${rankByUserId[activeOwner.id].rank}`
+                            : 'Unranked'}
+                        </span>
+                      </div>
+                      <div className="mt-2.5 flex gap-2">
+                        <button
+                          type="button"
+                          onClick={() => onOpenChat(activeOwner.id)}
+                          className="rounded-md bg-[#3b82f6] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#2563eb] cursor-pointer"
+                        >
+                          Message Owner
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex items-center justify-between gap-3 rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-3">
+                    <div>
+                      <p className="text-[13px] font-bold text-[#22c55e]">
+                        You are a Free Agent
+                      </p>
+                      <p className="text-[11px] text-[var(--lh-muted)]">
+                        Current buy price:{' '}
+                        <span className="font-bold text-[var(--lh-gold)]">
+                          <CashDisplay value={activeUser.petValue} />
+                        </span>
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onChangeSubTab('all-pets')}
+                      className="shrink-0 rounded-md bg-[#22c55e] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#16a34a] cursor-pointer"
+                    >
+                      Buy Pets
+                    </button>
+                  </div>
+                )}
+              </section>
+
+              {/* Tabbed My Pets List with Pagination */}
+              <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+                <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--lh-border)] pb-2">
+                  <h2 className="text-[14px] font-bold text-[var(--lh-text)]">
+                    My Pets <span className="text-[var(--lh-gold)]">({myPetsRaw.length})</span>
+                  </h2>
+                  <span className="text-[11px] font-medium text-[var(--lh-muted)] tabular-nums">
+                    Page {safeMyPetsPage} of {myPetsTotalPages}
+                  </span>
+                </div>
+
+                {/* Inner Tabs */}
+                <div className="mb-3 flex items-center gap-1 rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-1">
+                  {(
+                    [
+                      { id: 'all', label: 'All Owned' },
+                      { id: 'value', label: 'Top Value' },
+                      { id: 'recent', label: 'Recent' },
+                    ] as const
+                  ).map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      onClick={() => {
+                        setMyPetsTab(t.id);
+                        setMyPetsPage(1);
+                      }}
+                      className={`flex-1 rounded px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                        myPetsTab === t.id
+                          ? 'bg-[var(--lh-hover)] text-[var(--lh-text)]'
+                          : 'text-[var(--lh-muted)] hover:text-[var(--lh-text)]'
+                      }`}
+                    >
+                      {t.label}
+                    </button>
+                  ))}
+                </div>
+
+                {myPetsPageItems.length === 0 ? (
+                  <div className="rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-6 text-center">
+                    <PawPrint className="mx-auto h-7 w-7 text-[#475569]" />
+                    <p className="mt-2 text-xs font-semibold text-[var(--lh-text)]">
+                      You don&apos;t own any pets yet
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-[var(--lh-muted)]">
+                      Browse Suggested Pets or All Pets to start building your empire.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => onChangeSubTab('all-pets')}
+                      className="mt-3 rounded-md bg-[#22c55e] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#16a34a] cursor-pointer"
+                    >
+                      Browse All Pets
+                    </button>
+                  </div>
+                ) : (
+                  <>
+                    <div>{myPetsPageItems.map((pet) => renderMyPetRow(pet))}</div>
+                    {myPetsTotalPages > 1 && (
+                      <div className="mt-3 flex items-center justify-between border-t border-[var(--lh-border)] pt-3">
+                        <button
+                          type="button"
+                          disabled={safeMyPetsPage <= 1}
+                          onClick={() => setMyPetsPage((p) => Math.max(1, p - 1))}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-bold ${
+                            safeMyPetsPage <= 1
+                              ? 'border-[var(--lh-border)] text-[#475569] cursor-not-allowed'
+                              : 'border-[var(--lh-border)] bg-[var(--lh-bg)] text-[var(--lh-text)] hover:bg-[var(--lh-hover)] cursor-pointer'
+                          }`}
+                        >
+                          <ChevronLeft className="h-3.5 w-3.5" />
+                          Prev
+                        </button>
+                        <span className="text-[11px] text-[var(--lh-muted)] tabular-nums">
+                          {safeMyPetsPage} / {myPetsTotalPages}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={safeMyPetsPage >= myPetsTotalPages}
+                          onClick={() => setMyPetsPage((p) => Math.min(myPetsTotalPages, p + 1))}
+                          className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-bold ${
+                            safeMyPetsPage >= myPetsTotalPages
+                              ? 'border-[var(--lh-border)] text-[#475569] cursor-not-allowed'
+                              : 'border-[var(--lh-border)] bg-[var(--lh-bg)] text-[var(--lh-text)] hover:bg-[var(--lh-hover)] cursor-pointer'
+                          }`}
+                        >
+                          Next
+                          <ChevronRight className="h-3.5 w-3.5" />
+                        </button>
+                      </div>
+                    )}
+                  </>
+                )}
+              </section>
+
+              {/* Settings Box */}
+              <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+                <div className="mb-3 flex items-center justify-between border-b border-[var(--lh-border)] pb-2">
+                  <h2 className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[var(--lh-text)]">
+                    <Settings className="h-4 w-4 text-[var(--lh-muted)]" />
+                    Settings
+                  </h2>
+                  <Shield className="h-4 w-4 text-[#22c55e]" />
+                </div>
+                <div className="space-y-3 text-[12px]">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-[var(--lh-text)]">Allow anyone to buy me</p>
+                      <p className="text-[11px] text-[var(--lh-muted)]">
+                        Toggle off to require a minimum buyer cash balance.
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={activePrivacy.allowAnyoneToBuyPet}
+                      onClick={() =>
+                        onUpdateProfile?.({
+                          privacy: {
+                            ...activePrivacy,
+                            allowAnyoneToBuyPet: !activePrivacy.allowAnyoneToBuyPet,
+                          },
+                        })
+                      }
+                      className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors cursor-pointer ${
+                        activePrivacy.allowAnyoneToBuyPet ? 'bg-[#22c55e]' : 'bg-[var(--lh-border)]'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4 w-4 rounded-full bg-white transition-transform ${
+                          activePrivacy.allowAnyoneToBuyPet ? 'translate-x-6' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+
+                  {!activePrivacy.allowAnyoneToBuyPet && (
+                    <div className="flex items-center justify-between gap-2 rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-3 py-2">
+                      <span className="text-[11px] text-[var(--lh-muted)]">Min buyer cash:</span>
+                      <select
+                        value={activePrivacy.minPetBuyCashThreshold}
+                        onChange={(e) =>
+                          onUpdateProfile?.({
+                            privacy: {
+                              ...activePrivacy,
+                              minPetBuyCashThreshold: Number(e.target.value),
+                            },
+                          })
+                        }
+                        className="rounded border border-[var(--lh-border)] bg-[var(--lh-card)] px-2 py-1 text-[11px] font-semibold text-[var(--lh-gold)] focus:border-[#22c55e] focus:outline-none"
+                      >
+                        <option value={5000}>$5,000+</option>
+                        <option value={10000}>$10,000+</option>
+                        <option value={25000}>$25,000+</option>
+                        <option value={50000}>$50,000+</option>
+                      </select>
+                    </div>
+                  )}
+
+                  <div className="flex flex-wrap items-center gap-2 border-t border-[var(--lh-border)] pt-3">
+                    <button
+                      type="button"
+                      onClick={() => onGoToTab('profile', 'privacy')}
+                      className="rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-3 py-1.5 text-[11px] font-semibold text-[var(--lh-text)] hover:bg-[var(--lh-hover)] cursor-pointer"
+                    >
+                      Full Privacy Settings
+                    </button>
+                    <button
+                      type="button"
+                      disabled={!dailyBonusAvailable}
+                      onClick={handleClaimBonusAndEnergy}
+                      className={`rounded-md px-3 py-1.5 text-[11px] font-bold ${
+                        dailyBonusAvailable
+                          ? 'bg-[#22c55e] text-white hover:bg-[#16a34a] cursor-pointer'
+                          : 'border border-[var(--lh-border)] bg-[var(--lh-bg)] text-[#64748b] cursor-not-allowed'
+                      }`}
+                    >
+                      {dailyBonusAvailable ? 'Claim Daily Bonus' : 'Bonus Claimed Today'}
+                    </button>
+                  </div>
+                </div>
+              </section>
+            </div>
           </div>
-        </div>
-      )}
-      {/* 7. COMPETITIVE LEADERBOARDS SUB-TAB */}
-      {activeSubTab === 'leaderboards' && (
-        <LeaderboardsPanel
-          state={appState}
-          visibleUsers={users}
-          usersById={usersById}
-          activeUser={activeUser}
-          wishListIds={wishListIds}
-          onViewProfile={onViewProfile}
-          onBuyPet={onBuyPet}
-          onBuyAgainPet={onBuyAgainPet}
-          onToggleWishList={onToggleWishList}
-        />
-      )}
-      </PetsClassicShell>
-    </section>
+        )}
+
+        {/* 3. ALL PETS / BUY PETS BROWSE PAGE */}
+        {(normalizedTab === 'all-pets' || normalizedTab === 'buy-pets') && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[260px_1fr] items-start">
+            {/* Narrow Left Filter Sidebar */}
+            <aside className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4 lg:sticky lg:top-[120px]">
+              <div className="mb-3 flex items-center justify-between border-b border-[var(--lh-border)] pb-2">
+                <h2 className="inline-flex items-center gap-1.5 text-[14px] font-bold text-[var(--lh-text)]">
+                  <Filter className="h-4 w-4 text-[#22c55e]" />
+                  Filter Pets
+                </h2>
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-[var(--lh-muted)] hover:text-[var(--lh-text)] cursor-pointer"
+                >
+                  <RotateCcw className="h-3 w-3" />
+                  Reset
+                </button>
+              </div>
+
+              <form onSubmit={handleApplyFilters} className="space-y-3">
+                <div>
+                  <label
+                    htmlFor="pets-filter-name"
+                    className="mb-1 block text-[11px] font-semibold text-[var(--lh-muted)]"
+                  >
+                    Search by Name
+                  </label>
+                  <input
+                    id="pets-filter-name"
+                    type="text"
+                    value={draftQuery}
+                    onChange={(e) => setDraftQuery(e.target.value)}
+                    placeholder="Name or city..."
+                    className="w-full rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2.5 py-1.5 text-[12px] text-[var(--lh-text)] placeholder:text-[#64748b] focus:border-[#22c55e] focus:outline-none"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-[11px] font-semibold text-[var(--lh-muted)]">
+                    Price Range ($)
+                  </label>
+                  <div className="grid grid-cols-2 gap-2">
+                    <input
+                      type="number"
+                      min={0}
+                      value={draftMinPrice}
+                      onChange={(e) => setDraftMinPrice(e.target.value)}
+                      placeholder="Min"
+                      aria-label="Minimum price"
+                      className="w-full rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2 py-1.5 text-[12px] text-[var(--lh-text)] placeholder:text-[#64748b] focus:border-[#22c55e] focus:outline-none"
+                    />
+                    <input
+                      type="number"
+                      min={0}
+                      value={draftMaxPrice}
+                      onChange={(e) => setDraftMaxPrice(e.target.value)}
+                      placeholder="Max"
+                      aria-label="Maximum price"
+                      className="w-full rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2 py-1.5 text-[12px] text-[var(--lh-text)] placeholder:text-[#64748b] focus:border-[#22c55e] focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pets-filter-sort"
+                    className="mb-1 block text-[11px] font-semibold text-[var(--lh-muted)]"
+                  >
+                    Sort By
+                  </label>
+                  <select
+                    id="pets-filter-sort"
+                    value={draftSort}
+                    onChange={(e) => setDraftSort(e.target.value as AllPetsSort)}
+                    className="w-full rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2.5 py-1.5 text-[12px] text-[var(--lh-text)] focus:border-[#22c55e] focus:outline-none"
+                  >
+                    <option value="value-desc">Value: High → Low</option>
+                    <option value="value-asc">Value: Low → High</option>
+                    <option value="price-asc">Price: Cheapest First</option>
+                    <option value="active">Recently Active</option>
+                    <option value="name">Name (A–Z)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="pets-filter-ownership"
+                    className="mb-1 block text-[11px] font-semibold text-[var(--lh-muted)]"
+                  >
+                    Ownership
+                  </label>
+                  <select
+                    id="pets-filter-ownership"
+                    value={draftOwnership}
+                    onChange={(e) => setDraftOwnership(e.target.value as OwnershipFilter)}
+                    className="w-full rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] px-2.5 py-1.5 text-[12px] text-[var(--lh-text)] focus:border-[#22c55e] focus:outline-none"
+                  >
+                    <option value="all">All Pets</option>
+                    <option value="unowned">Free Agents Only</option>
+                    <option value="owned">Currently Owned</option>
+                  </select>
+                </div>
+
+                <label className="flex items-center gap-2 text-[12px] text-[var(--lh-text)] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={draftOnlineOnly}
+                    onChange={(e) => setDraftOnlineOnly(e.target.checked)}
+                    className="h-3.5 w-3.5 rounded border-[var(--lh-border)] accent-[#22c55e]"
+                  />
+                  <span>Online now only</span>
+                </label>
+
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <button
+                    type="submit"
+                    className="rounded-md bg-[#22c55e] py-1.5 text-[12px] font-bold text-white hover:bg-[#16a34a] cursor-pointer"
+                  >
+                    Filter
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] py-1.5 text-[12px] font-semibold text-[var(--lh-muted)] hover:bg-[var(--lh-hover)] hover:text-[var(--lh-text)] cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                </div>
+              </form>
+            </aside>
+
+            {/* Wide Right Pet List */}
+            <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--lh-border)] pb-2">
+                <h1 className="text-[15px] font-bold text-[var(--lh-text)]">
+                  {normalizedTab === 'buy-pets' ? 'Buy Pets' : 'All Pets'}{' '}
+                  <span className="text-[var(--lh-gold)]">({filteredAllPets.length})</span>
+                </h1>
+                <span className="text-[11px] font-medium text-[var(--lh-muted)]">
+                  Showing live prices &amp; owners
+                </span>
+              </div>
+
+              {filteredAllPets.length === 0 ? (
+                <div className="py-12 text-center">
+                  <p className="text-sm font-semibold text-[var(--lh-text)]">
+                    No pets match your filters
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--lh-muted)]">
+                    Try widening your price range or resetting the search filters.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={handleResetFilters}
+                    className="mt-3 rounded-md bg-[#22c55e] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#16a34a] cursor-pointer"
+                  >
+                    Reset Filters
+                  </button>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--lh-border)]">
+                  {filteredAllPets.map((pet) => renderPetFeedRow(pet, true))}
+                </div>
+              )}
+            </section>
+          </div>
+        )}
+
+        {/* 4. MY PETS FULL TAB */}
+        {normalizedTab === 'my-pets' && (
+          <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--lh-border)] pb-2">
+              <h1 className="text-[15px] font-bold text-[var(--lh-text)]">
+                My Pets <span className="text-[var(--lh-gold)]">({myPetsRaw.length})</span>
+              </h1>
+              <button
+                type="button"
+                onClick={() => onChangeSubTab('all-pets')}
+                className="rounded-md bg-[#22c55e] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#16a34a] cursor-pointer"
+              >
+                Buy More Pets
+              </button>
+            </div>
+            {myPetsSorted.length === 0 ? (
+              <p className="py-12 text-center text-xs text-[var(--lh-muted)]">
+                You do not own any pets yet. Head to All Pets to make your first purchase.
+              </p>
+            ) : (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {myPetsSorted.map((pet) => (
+                  <div
+                    key={pet.id}
+                    className="rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-3"
+                  >
+                    {renderMyPetRow(pet)}
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 5. WISHLIST / WISHERS TAB */}
+        {normalizedTab === 'wish-list' && (
+          <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--lh-border)] pb-2">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setWishlistMode('wished')}
+                  className={`rounded-md px-3 py-1.5 text-[12px] font-bold cursor-pointer ${
+                    wishlistMode === 'wished'
+                      ? 'bg-[#22c55e] text-[#052e16]'
+                      : 'bg-[var(--lh-bg)] text-[var(--lh-muted)] hover:text-[var(--lh-text)]'
+                  }`}
+                >
+                  My Wishlist ({wishedUsers.length})
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setWishlistMode('wishers')}
+                  className={`rounded-md px-3 py-1.5 text-[12px] font-bold cursor-pointer ${
+                    wishlistMode === 'wishers'
+                      ? 'bg-[#22c55e] text-[#052e16]'
+                      : 'bg-[var(--lh-bg)] text-[var(--lh-muted)] hover:text-[var(--lh-text)]'
+                  }`}
+                >
+                  Wishers ({wisherUsers.length})
+                </button>
+              </div>
+            </div>
+
+            {wishlistMode === 'wished' ? (
+              wishedUsers.length === 0 ? (
+                <div className="py-12 text-center">
+                  <Star className="mx-auto h-8 w-8 text-[#475569]" />
+                  <p className="mt-2 text-sm font-semibold text-[var(--lh-text)]">
+                    Your Wishlist is empty
+                  </p>
+                  <p className="mt-1 text-xs text-[var(--lh-muted)]">
+                    Click Wish on any pet in All Pets or Suggested Pets to save them here.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => onChangeSubTab('all-pets')}
+                    className="mt-3 rounded-md bg-[#22c55e] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#16a34a] cursor-pointer"
+                  >
+                    Browse All Pets
+                  </button>
+                </div>
+              ) : (
+                <div className="divide-y divide-[var(--lh-border)]">
+                  {wishedUsers.map((pet) => renderPetFeedRow(pet, true))}
+                </div>
+              )
+            ) : wisherUsers.length === 0 ? (
+              <p className="py-12 text-center text-xs text-[var(--lh-muted)]">
+                No players have added you to their Wishlist yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--lh-border)]">
+                {wisherUsers.map((pet) => renderPetFeedRow(pet, true))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* 6. RANKINGS TAB */}
+        {normalizedTab === 'leaderboards' && (
+          <div className="space-y-4">
+            <TopRankingsWidget
+              allUsers={users}
+              usersById={usersById}
+              activeUser={activeUser}
+              friendRequests={appState.friendRequests}
+              onViewProfile={onViewProfile}
+              onBuyPet={handleBuyWithEnergy}
+              onBuyAgainPet={handleBuyAgainWithEnergy}
+              dark={theme === 'dark'}
+            />
+          </div>
+        )}
+
+        {/* 7. PET PROFILE TAB */}
+        {normalizedTab === 'profile' && (
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1fr_340px] items-start">
+            <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-5">
+              <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
+                <Avatar
+                  src={activeUser.avatar}
+                  name={activeUser.name}
+                  className="h-24 w-24 shrink-0 rounded-md border-2 border-[var(--lh-gold)]/70"
+                  online={isUserVisiblyOnline(activeUser)}
+                />
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h1 className="font-display text-xl font-extrabold text-[var(--lh-link)]">
+                      {activeUser.name}
+                    </h1>
+                    <span className="rounded bg-[var(--lh-gold)] px-2 py-0.5 text-[10px] font-extrabold text-[var(--lh-gold-ink)]">
+                      {getVipTag(activeUser.petValue, activeRank) ?? 'VIP'}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-xs text-[var(--lh-muted)]">
+                    {activeUser.age} · {activeUser.city} ·{' '}
+                    {getCountryMeta(activeUser.countryCode).flag}{' '}
+                    {getCountryMeta(activeUser.countryCode).name}
+                  </p>
+                  <p className="mt-2 text-xs leading-relaxed text-[var(--lh-text)]">
+                    {activeUser.bio}
+                  </p>
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onGoToTab('profile', 'edit')}
+                      className="inline-flex items-center gap-1.5 rounded-md bg-[#22c55e] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#16a34a] cursor-pointer"
+                    >
+                      <User className="h-3.5 w-3.5" />
+                      Edit Full Profile
+                    </button>
+                    <button
+                      type="button"
+                      onClick={onOpenCoinStore}
+                      className="rounded-md bg-[#3b82f6] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#2563eb] cursor-pointer"
+                    >
+                      Buy Cash / Gold
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              <div className="mt-5 grid grid-cols-2 gap-3 border-t border-[var(--lh-border)] pt-4 sm:grid-cols-4">
+                <div className="rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-3">
+                  <p className="text-[11px] text-[var(--lh-muted)]">Cash</p>
+                  <p className="mt-0.5 text-sm font-bold text-[var(--lh-gold)] tabular-nums">
+                    <CashDisplay value={activeUser.petCash} />
+                  </p>
+                </div>
+                <div className="rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-3">
+                  <p className="text-[11px] text-[var(--lh-muted)]">Value</p>
+                  <p className="mt-0.5 text-sm font-bold text-[var(--lh-gold)] tabular-nums">
+                    <CashDisplay value={activeUser.petValue} />
+                  </p>
+                </div>
+                <div className="rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-3">
+                  <p className="text-[11px] text-[var(--lh-muted)]">Assets</p>
+                  <p className="mt-0.5 text-sm font-bold text-[var(--lh-text)] tabular-nums">
+                    <CashDisplay value={activeStats.totalAssets} />
+                  </p>
+                </div>
+                <div className="rounded-md border border-[var(--lh-border)] bg-[var(--lh-bg)] p-3">
+                  <p className="text-[11px] text-[var(--lh-muted)]">Global Rank</p>
+                  <p className="mt-0.5 text-sm font-bold text-[#22c55e] tabular-nums">
+                    {activeRank ? `#${activeRank}` : 'Unranked'}
+                  </p>
+                </div>
+              </div>
+            </section>
+
+            <section className="rounded-lg border border-[var(--lh-border)] bg-[var(--lh-card)] p-4">
+              <h2 className="mb-3 border-b border-[var(--lh-border)] pb-2 text-[14px] font-bold text-[var(--lh-text)]">
+                Your Badges ({achievements.filter((a) => a.unlocked).length})
+              </h2>
+              <div className="grid grid-cols-3 gap-3">
+                {achievements.map((badge) => (
+                  <div key={badge.id} className="flex flex-col items-center gap-1 text-center">
+                    <span
+                      className={`flex h-12 w-12 items-center justify-center rounded-full border-2 text-xl ${
+                        badge.unlocked
+                          ? 'border-[var(--lh-gold)] bg-[var(--lh-gold)]/15'
+                          : 'border-[var(--lh-border)] bg-[var(--lh-bg)] opacity-50 grayscale'
+                      }`}
+                    >
+                      {badge.emoji}
+                    </span>
+                    <span className="text-[10px] font-semibold text-[var(--lh-text)] leading-tight">
+                      {badge.name}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </section>
+          </div>
+        )}
+      </div>
+    </div>
   );
 }

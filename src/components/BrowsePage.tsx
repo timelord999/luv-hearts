@@ -1,23 +1,41 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react';
+import {
+  Gift,
+  MapPin,
+  MessageCircle,
+  PawPrint,
+  RotateCcw,
+  UserCheck,
+  UserPlus,
+  X,
+} from 'lucide-react';
 import { POPULAR_INTERESTS } from '../data/seedData';
-import type { BrowseSubTab, Gender, UserProfile } from '../types';
-import { COUNTRY_OPTIONS, getCountryMeta } from '../utils/leaderboards';
-import { isUserVisiblyOnline } from '../utils/storage';
+import type {
+  BrowseSubTab,
+  FriendRequest,
+  Gender,
+  UserProfile,
+} from '../types';
+import {
+  getFriendshipStatus,
+  getMemberDistanceKm,
+  isUserVisiblyOnline,
+} from '../utils/storage';
 import { Avatar } from './Avatar';
 import { CashDisplay } from './CashDisplay';
-import { TierBadge } from './TierBadge';
 
 interface BrowsePageProps {
   activeSubTab: BrowseSubTab;
   users: UserProfile[];
   activeUser: UserProfile;
   wishListIds: string[];
+  friendRequests: FriendRequest[];
   selectedInterest: string | null;
   onClearInterest: () => void;
   onSelectInterest: (tag: string) => void;
   onViewProfile: (userId: string) => void;
   onOpenChat: (userId: string) => void;
+  onSendFriendRequest: (userId: string) => void;
   onBuyPet: (userId: string) => void;
   onBuyAgainPet: (userId: string) => void;
   onToggleWishList: (userId: string) => void;
@@ -25,180 +43,164 @@ interface BrowsePageProps {
   onOpenSendLuv: (userId: string) => void;
 }
 
-type PriceRangeKey = 'all' | 'affordable' | '0-10000' | '10000-1000000' | '1000000-50000000' | '50000000+';
-type BrowseSortKey = 'active' | 'price_asc' | 'price_desc' | 'newest';
-
-const PER_PAGE = 20;
+type DistanceFilter = 'any' | '10' | '25' | '50' | '100';
 
 export function BrowsePage({
   activeSubTab,
   users,
   activeUser,
   wishListIds,
+  friendRequests,
   selectedInterest,
   onClearInterest,
   onSelectInterest,
   onViewProfile,
   onOpenChat,
+  onSendFriendRequest,
   onBuyPet,
   onBuyAgainPet,
   onToggleWishList,
   getUserLuvCount,
   onOpenSendLuv,
 }: BrowsePageProps) {
-  const [genderFilter, setGenderFilter] = useState<'all' | Gender>('all');
   const [minAge, setMinAge] = useState(18);
   const [maxAge, setMaxAge] = useState(65);
-  const [countryFilter, setCountryFilter] = useState<string>('ALL');
-  const [cityFilter, setCityFilter] = useState('');
-  const [priceRange, setPriceRange] = useState<PriceRangeKey>('all');
-  const [onlineOnly, setOnlineOnly] = useState(false);
-  const [hasPhotoOnly, setHasPhotoOnly] = useState(false);
-  const [unownedOnly, setUnownedOnly] = useState(false);
-  const [sortBy, setSortBy] = useState<BrowseSortKey>(
-    activeSubTab === 'new' ? 'newest' : 'active'
-  );
-  const [page, setPage] = useState(1);
-
-  const availableCities = useMemo(() => {
-    const set = new Set<string>();
-    users.forEach((u) => set.add(u.city));
-    return Array.from(set).sort();
-  }, [users]);
-
-  const activeInterestSet = useMemo(
-    () => new Set(activeUser.interests.map((t) => t.toLowerCase())),
-    [activeUser.interests]
-  );
+  const [onlineOnly, setOnlineOnly] = useState(activeSubTab === 'online');
+  const [distanceMax, setDistanceMax] = useState<DistanceFilter>('any');
+  const [genderFilter, setGenderFilter] = useState<'all' | Gender>('all');
+  const [quickViewUserId, setQuickViewUserId] = useState<string | null>(null);
 
   const filteredUsers = useMemo(() => {
-    const qCity = cityFilter.trim().toLowerCase();
     const interestLower = selectedInterest?.toLowerCase();
-
-    const list = users.filter((u) => {
-      if (u.id === activeUser.id) return false;
-      if (activeSubTab === 'online' && !isUserVisiblyOnline(u)) return false;
-      if (
-        activeSubTab === 'shared' &&
-        !u.interests.some((tag) => activeInterestSet.has(tag.toLowerCase()))
-      ) {
-        return false;
-      }
-      if (genderFilter !== 'all' && u.gender !== genderFilter) return false;
-      if (u.age < minAge || u.age > maxAge) return false;
-      if (countryFilter !== 'ALL' && (u.countryCode || 'GB').toUpperCase() !== countryFilter) {
-        return false;
-      }
-      if (qCity && u.city.toLowerCase() !== qCity && !u.city.toLowerCase().includes(qCity)) {
-        return false;
-      }
-      if (priceRange === 'affordable' && u.petValue > activeUser.petCash) return false;
-      if (priceRange === '0-10000' && u.petValue > 10_000) return false;
-      if (priceRange === '10000-1000000' && (u.petValue < 10_000 || u.petValue > 1_000_000)) {
-        return false;
-      }
-      if (
-        priceRange === '1000000-50000000' &&
-        (u.petValue < 1_000_000 || u.petValue > 50_000_000)
-      ) {
-        return false;
-      }
-      if (priceRange === '50000000+' && u.petValue < 50_000_000) return false;
-      if (onlineOnly && !isUserVisiblyOnline(u)) return false;
-      if (hasPhotoOnly && !u.avatar) return false;
-      if (unownedOnly && u.ownerId !== null) return false;
-      if (
-        interestLower &&
-        !u.interests.some((tag) => tag.toLowerCase() === interestLower)
-      ) {
-        return false;
-      }
-      return true;
-    });
-
-    const sorted = [...list];
-    if (activeSubTab === 'shared') {
-      sorted.sort((a, b) => {
-        const aShared = a.interests.filter((t) => activeInterestSet.has(t.toLowerCase())).length;
-        const bShared = b.interests.filter((t) => activeInterestSet.has(t.toLowerCase())).length;
-        return bShared - aShared;
-      });
-    } else if (sortBy === 'price_asc') {
-      sorted.sort((a, b) => a.petValue - b.petValue);
-    } else if (sortBy === 'price_desc') {
-      sorted.sort((a, b) => b.petValue - a.petValue);
-    } else if (sortBy === 'newest' || activeSubTab === 'new') {
-      sorted.sort((a, b) => b.joinedAt - a.joinedAt);
-    } else {
-      sorted.sort((a, b) => b.lastActiveAt - a.lastActiveAt);
-    }
-    return sorted;
+    return users
+      .filter((u) => {
+        if (u.id === activeUser.id) return false;
+        if (u.age < minAge || u.age > maxAge) return false;
+        if (onlineOnly && !isUserVisiblyOnline(u)) return false;
+        if (genderFilter !== 'all' && u.gender !== genderFilter) return false;
+        if (distanceMax !== 'any') {
+          const d = getMemberDistanceKm(u, activeUser);
+          if (d > Number(distanceMax)) return false;
+        }
+        if (
+          interestLower &&
+          !u.interests.some((tag) => tag.toLowerCase() === interestLower)
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.lastActiveAt - a.lastActiveAt);
   }, [
     users,
-    activeUser.id,
-    activeUser.petCash,
-    activeSubTab,
-    activeInterestSet,
-    genderFilter,
+    activeUser,
     minAge,
     maxAge,
-    countryFilter,
-    cityFilter,
-    priceRange,
     onlineOnly,
-    hasPhotoOnly,
-    unownedOnly,
+    genderFilter,
+    distanceMax,
     selectedInterest,
-    sortBy,
   ]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredUsers.length / PER_PAGE));
-  const safePage = Math.min(page, totalPages);
-  const pageUsers = filteredUsers.slice((safePage - 1) * PER_PAGE, safePage * PER_PAGE);
+  const quickViewUser = quickViewUserId
+    ? users.find((u) => u.id === quickViewUserId) ?? null
+    : null;
 
-  function resetBrowseFilters() {
-    setGenderFilter('all');
+  function resetFilters() {
     setMinAge(18);
     setMaxAge(65);
-    setCountryFilter('ALL');
-    setCityFilter('');
-    setPriceRange('all');
     setOnlineOnly(false);
-    setHasPhotoOnly(false);
-    setUnownedOnly(false);
-    setSortBy('active');
-    setPage(1);
+    setDistanceMax('any');
+    setGenderFilter('all');
     onClearInterest();
   }
 
   return (
-    <section className="grid grid-cols-1 gap-3 md:grid-cols-[220px_minmax(0,1fr)] items-start text-[12px] text-[#333333]">
-      {/* LEFT FILTER SIDEBAR (Classic Tagged Style) */}
-      <aside className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
-        <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5 font-bold text-[#222222]">
-          <span>Filter Hearts</span>
-          <button
-            type="button"
-            onClick={resetBrowseFilters}
-            className="text-[11px] font-normal text-[#0066cc] hover:underline cursor-pointer"
-          >
-            Reset
-          </button>
+    <section className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-2">
+        <div>
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">
+            Browse
+          </h1>
+          <p className="text-sm text-slate-500">
+            Click any profile card to quick-view their bio, interests, and connect.
+          </p>
         </div>
+        <span className="text-xs font-medium text-slate-500 tabular-nums">
+          {filteredUsers.length} {filteredUsers.length === 1 ? 'member' : 'members'}
+        </span>
+      </div>
 
-        <div className="space-y-2.5 p-2.5">
+      {/* Top Filter Bar */}
+      <div className="rounded-xl border border-slate-200 bg-white p-3.5">
+        <div className="flex flex-wrap items-end gap-3">
+          {/* Age Range */}
           <div>
-            <label htmlFor="browse-gender" className="mb-1 block text-[11px] font-bold text-[#444444]">
-              Show Me:
+            <label className="mb-1 block text-xs font-semibold text-slate-600">
+              Age range
+            </label>
+            <div className="flex items-center gap-1.5">
+              <input
+                type="number"
+                min={18}
+                max={maxAge}
+                value={minAge}
+                onChange={(e) =>
+                  setMinAge(Math.max(18, parseInt(e.target.value, 10) || 18))
+                }
+                aria-label="Minimum age"
+                className="h-9 w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 text-sm tabular-nums focus:border-[#e11d48] focus:bg-white focus:outline-none"
+              />
+              <span className="text-xs text-slate-400">–</span>
+              <input
+                type="number"
+                min={minAge}
+                max={99}
+                value={maxAge}
+                onChange={(e) =>
+                  setMaxAge(Math.min(99, parseInt(e.target.value, 10) || 65))
+                }
+                aria-label="Maximum age"
+                className="h-9 w-16 rounded-lg border border-slate-200 bg-slate-50 px-2 text-sm tabular-nums focus:border-[#e11d48] focus:bg-white focus:outline-none"
+              />
+            </div>
+          </div>
+
+          {/* Distance */}
+          <div>
+            <label
+              htmlFor="browse-distance"
+              className="mb-1 block text-xs font-semibold text-slate-600"
+            >
+              Distance
+            </label>
+            <select
+              id="browse-distance"
+              value={distanceMax}
+              onChange={(e) => setDistanceMax(e.target.value as DistanceFilter)}
+              className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm text-slate-800 focus:border-[#e11d48] focus:bg-white focus:outline-none"
+            >
+              <option value="any">Any distance</option>
+              <option value="10">Within 10 km</option>
+              <option value="25">Within 25 km</option>
+              <option value="50">Within 50 km</option>
+              <option value="100">Within 100 km</option>
+            </select>
+          </div>
+
+          {/* Gender */}
+          <div>
+            <label
+              htmlFor="browse-gender"
+              className="mb-1 block text-xs font-semibold text-slate-600"
+            >
+              Gender
             </label>
             <select
               id="browse-gender"
               value={genderFilter}
-              onChange={(e) => {
-                setGenderFilter(e.target.value as 'all' | Gender);
-                setPage(1);
-              }}
-              className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1 text-[11px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+              onChange={(e) => setGenderFilter(e.target.value as 'all' | Gender)}
+              className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm text-slate-800 focus:border-[#e11d48] focus:bg-white focus:outline-none"
             >
               <option value="all">Everyone</option>
               <option value="Woman">Women</option>
@@ -207,374 +209,313 @@ export function BrowsePage({
             </select>
           </div>
 
+          {/* Interest */}
           <div>
-            <label className="mb-1 block text-[11px] font-bold text-[#444444]">
-              Age Range:
-            </label>
-            <div className="flex items-center gap-1.5">
-              <input
-                type="number"
-                min={18}
-                max={maxAge}
-                value={minAge}
-                onChange={(e) => {
-                  setMinAge(Math.max(18, parseInt(e.target.value, 10) || 18));
-                  setPage(1);
-                }}
-                aria-label="Minimum age"
-                className="w-14 rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1 text-[11px] tabular-nums"
-              />
-              <span className="text-[11px] text-[#666666]">to</span>
-              <input
-                type="number"
-                min={minAge}
-                max={99}
-                value={maxAge}
-                onChange={(e) => {
-                  setMaxAge(Math.min(99, parseInt(e.target.value, 10) || 65));
-                  setPage(1);
-                }}
-                aria-label="Maximum age"
-                className="w-14 rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1 text-[11px] tabular-nums"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label htmlFor="browse-country" className="mb-1 block text-[11px] font-bold text-[#444444]">
-              Country:
-            </label>
-            <select
-              id="browse-country"
-              value={countryFilter}
-              onChange={(e) => {
-                setCountryFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1 text-[11px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+            <label
+              htmlFor="browse-interest"
+              className="mb-1 block text-xs font-semibold text-slate-600"
             >
-              <option value="ALL">All Countries</option>
-              {COUNTRY_OPTIONS.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.flag} {c.name}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="browse-city" className="mb-1 block text-[11px] font-bold text-[#444444]">
-              City:
-            </label>
-            <select
-              id="browse-city"
-              value={cityFilter}
-              onChange={(e) => {
-                setCityFilter(e.target.value);
-                setPage(1);
-              }}
-              className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1 text-[11px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
-            >
-              <option value="">All Cities</option>
-              {availableCities.map((city) => (
-                <option key={city} value={city}>
-                  {city}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="browse-price" className="mb-1 block text-[11px] font-bold text-[#444444]">
-              Price Range ($):
-            </label>
-            <select
-              id="browse-price"
-              value={priceRange}
-              onChange={(e) => {
-                setPriceRange(e.target.value as PriceRangeKey);
-                setPage(1);
-              }}
-              className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1 text-[11px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
-            >
-              <option value="all">All Prices</option>
-              <option value="affordable">Within My Budget</option>
-              <option value="0-10000">Under $10K</option>
-              <option value="10000-1000000">$10K – $1M</option>
-              <option value="1000000-50000000">$1M – $50M</option>
-              <option value="50000000+">$50M+</option>
-            </select>
-          </div>
-
-          <div>
-            <label htmlFor="browse-interest" className="mb-1 block text-[11px] font-bold text-[#444444]">
-              Interest Tag:
+              Interest
             </label>
             <select
               id="browse-interest"
               value={selectedInterest ?? ''}
-              onChange={(e) => {
-                if (e.target.value) {
-                  onSelectInterest(e.target.value);
-                } else {
-                  onClearInterest();
-                }
-                setPage(1);
-              }}
-              className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1 text-[11px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+              onChange={(e) =>
+                e.target.value
+                  ? onSelectInterest(e.target.value)
+                  : onClearInterest()
+              }
+              className="h-9 rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-sm text-slate-800 focus:border-[#e11d48] focus:bg-white focus:outline-none"
             >
-              <option value="">Any Tag</option>
+              <option value="">All interests</option>
               {POPULAR_INTERESTS.map((tag) => (
                 <option key={tag} value={tag}>
-                  #{tag}
+                  {tag}
                 </option>
               ))}
             </select>
           </div>
 
-          <div className="space-y-1 border-t border-[#eeeeee] pt-2 text-[11px]">
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={onlineOnly}
-                onChange={(e) => {
-                  setOnlineOnly(e.target.checked);
-                  setPage(1);
-                }}
-              />
-              <span>Online Now Only</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={hasPhotoOnly}
-                onChange={(e) => {
-                  setHasPhotoOnly(e.target.checked);
-                  setPage(1);
-                }}
-              />
-              <span>Has Profile Photo</span>
-            </label>
-            <label className="flex cursor-pointer items-center gap-1.5">
-              <input
-                type="checkbox"
-                checked={unownedOnly}
-                onChange={(e) => {
-                  setUnownedOnly(e.target.checked);
-                  setPage(1);
-                }}
-              />
-              <span>Unowned Hearts Only</span>
-            </label>
-          </div>
+          {/* Online Now Toggle */}
+          <button
+            type="button"
+            onClick={() => setOnlineOnly((prev) => !prev)}
+            role="switch"
+            aria-checked={onlineOnly}
+            className={`inline-flex h-9 items-center gap-2 rounded-lg border px-3 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              onlineOnly
+                ? 'border-[#e11d48] bg-[#fff1f2] text-[#e11d48]'
+                : 'border-slate-200 bg-white text-slate-700 hover:bg-[#fff1f2]'
+            }`}
+          >
+            <span
+              className={`h-2 w-2 rounded-full ${
+                onlineOnly ? 'bg-emerald-500' : 'bg-slate-300'
+              }`}
+            />
+            Online now
+          </button>
 
           <button
             type="button"
-            onClick={() => setPage(1)}
-            className="w-full rounded-[2px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] py-1.5 text-[11px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
+            onClick={resetFilters}
+            className="ml-auto inline-flex h-9 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-600 hover:bg-slate-50 hover:text-slate-900 whitespace-nowrap cursor-pointer"
           >
-            Search Hearts
+            <RotateCcw className="h-3.5 w-3.5" />
+            Reset
           </button>
         </div>
-      </aside>
+      </div>
 
-      {/* MAIN BROWSE RESULTS COLUMN */}
-      <main className="overflow-hidden rounded-[3px] border border-[#d4d4d4] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-2.5 py-1.5">
-          <span className="font-bold text-[#222222] tabular-nums">
-            Browse Hearts ({filteredUsers.length.toLocaleString()}{' '}
-            {filteredUsers.length === 1 ? 'match' : 'matches'})
-          </span>
-          <label className="flex items-center gap-1.5 text-[11px] font-normal text-[#555555]">
-            <span>Sort:</span>
-            <select
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value as BrowseSortKey);
-                setPage(1);
-              }}
-              className="rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-0.5 text-[11px] text-[#333333]"
-            >
-              <option value="active">Recently Active</option>
-              <option value="price_asc">Lowest Price</option>
-              <option value="price_desc">Highest Value</option>
-              <option value="newest">Newest Members</option>
-            </select>
-          </label>
+      {/* Multi-Column Photo Grid */}
+      {filteredUsers.length === 0 ? (
+        <div className="rounded-xl border border-slate-200 bg-white px-6 py-16 text-center">
+          <p className="font-display text-lg font-bold text-slate-900">
+            No matching profiles
+          </p>
+          <p className="mt-1 text-sm text-slate-500">
+            Try widening your age range, distance, or turning off the online filter.
+          </p>
+          <button
+            type="button"
+            onClick={resetFilters}
+            className="mt-4 rounded-xl bg-[#e11d48] px-4 py-2 text-sm font-semibold text-white hover:bg-[#be123c] cursor-pointer"
+          >
+            Reset Filters
+          </button>
         </div>
+      ) : (
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-4">
+          {filteredUsers.map((user) => {
+            const online = isUserVisiblyOnline(user);
+            const distance = getMemberDistanceKm(user, activeUser);
+            return (
+              <button
+                key={user.id}
+                type="button"
+                onClick={() => setQuickViewUserId(user.id)}
+                className="group overflow-hidden rounded-xl border border-slate-200 bg-white text-left transition-colors hover:border-rose-300 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e11d48] cursor-pointer"
+              >
+                <div className="relative aspect-square w-full overflow-hidden bg-slate-100">
+                  <Avatar
+                    src={user.avatar}
+                    name={user.name}
+                    className="h-full w-full rounded-none"
+                    imgClassName="object-cover object-top transition-transform duration-200 group-hover:scale-[1.03]"
+                    showGifBadge
+                    gifBadgeClassName="top-2 right-2"
+                  />
+                  {online && (
+                    <span
+                      aria-label="Online now"
+                      className="absolute bottom-2.5 right-2.5 h-3 w-3 rounded-full bg-emerald-500 ring-2 ring-white"
+                    />
+                  )}
+                </div>
 
-        <div className="p-2.5">
-          {pageUsers.length === 0 ? (
-            <div className="py-14 text-center">
-              <p className="text-sm font-bold text-[#222222]">No Hearts match those filters</p>
-              <p className="mt-1 text-[11px] text-[#777777]">
-                Try widening your age range, price range, or resetting the filters on the left.
-              </p>
+                <div className="space-y-1 p-3">
+                  <div className="flex items-baseline justify-between gap-2">
+                    <h2 className="truncate font-display text-sm font-bold text-slate-900 group-hover:text-[#e11d48]">
+                      {user.name}, {user.age}
+                    </h2>
+                  </div>
+                  <p className="truncate text-xs text-slate-500">
+                    {user.city} · <span className="tabular-nums">{distance} km</span>
+                  </p>
+                  <div className="flex items-center justify-between pt-1 text-xs text-slate-500 tabular-nums">
+                    <span className="truncate">{user.interests[0] ?? 'Member'}</span>
+                    <CashDisplay
+                      value={user.petValue}
+                      className="shrink-0 font-semibold text-emerald-700"
+                    />
+                  </div>
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* Quick-View Profile Modal */}
+      {quickViewUser && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="quick-view-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/55 p-4 backdrop-blur-xs"
+          onClick={() => setQuickViewUserId(null)}
+        >
+          <div
+            className="animate-card-in w-full max-w-lg overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="relative aspect-[16/10] w-full overflow-hidden bg-slate-100">
+              <Avatar
+                src={quickViewUser.avatar}
+                name={quickViewUser.name}
+                className="h-full w-full rounded-none"
+                imgClassName="object-cover object-top"
+                showGifBadge
+                gifBadgeClassName="bottom-3 left-3"
+              />
+              <div className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-black/75 to-transparent" />
               <button
                 type="button"
-                onClick={resetBrowseFilters}
-                className="mt-3 rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-3 py-1 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
+                onClick={() => setQuickViewUserId(null)}
+                aria-label="Close profile preview"
+                className="absolute right-3 top-3 flex h-9 w-9 items-center justify-center rounded-full bg-white/90 text-slate-700 hover:bg-white cursor-pointer"
               >
-                Reset Filters
+                <X className="h-4 w-4" />
               </button>
+
+              <div className="absolute inset-x-4 bottom-3 text-white">
+                <h2
+                  id="quick-view-title"
+                  className="font-display text-2xl font-bold leading-tight"
+                >
+                  {quickViewUser.name}, {quickViewUser.age}
+                </h2>
+                <p className="mt-0.5 flex flex-wrap items-center gap-2 text-xs text-white/90">
+                  <span className="inline-flex items-center gap-1">
+                    <MapPin className="h-3.5 w-3.5" />
+                    {quickViewUser.city}
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span className="tabular-nums">
+                    {getMemberDistanceKm(quickViewUser, activeUser)} km away
+                  </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    {isUserVisiblyOnline(quickViewUser) ? 'Online now' : 'Offline'}
+                  </span>
+                </p>
+              </div>
             </div>
-          ) : (
-            <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3 lg:grid-cols-4">
-              {pageUsers.map((user) => {
-                const luvCount = getUserLuvCount(user.id);
-                const isMyPet = user.ownerId === activeUser.id;
-                const isWished = wishListIds.includes(user.id);
-                const online = isUserVisiblyOnline(user);
-                const country = getCountryMeta(user.countryCode);
 
-                return (
-                  <article
-                    key={user.id}
-                    className="group rounded-[2px] border border-[#dcdcdc] bg-[#fafafa] p-1.5 text-center transition-colors hover:border-[#ff4d88] hover:bg-white"
-                  >
-                    {/* Square Photo + Online Dot */}
-                    <div className="relative mb-1.5 aspect-square w-full overflow-hidden border border-[#cccccc] bg-[#eeeeee]">
-                      <button
-                        type="button"
-                        onClick={() => onViewProfile(user.id)}
-                        className="block h-full w-full cursor-pointer"
-                      >
-                        <Avatar
-                          src={user.avatar}
-                          name={user.name}
-                          className="h-full w-full"
-                          imgClassName="object-cover object-top"
-                          showGifBadge
-                          gifBadgeClassName="bottom-1 left-1"
-                        />
-                      </button>
+            <div className="space-y-4 p-5">
+              <p className="text-sm leading-relaxed text-slate-700">
+                {quickViewUser.bio}
+              </p>
 
-                      {online && (
-                        <span
-                          title="Online Now"
-                          className="absolute bottom-1.5 right-1.5 h-2.5 w-2.5 rounded-full border-[1.5px] border-white bg-[#2ecc71]"
-                        />
-                      )}
+              <div className="flex flex-wrap items-center justify-between gap-2 border-y border-slate-100 py-2.5 text-xs text-slate-600">
+                <span>
+                  <strong className="text-slate-900">Interests:</strong>{' '}
+                  {quickViewUser.interests.join(' · ')}
+                </span>
+                <span className="tabular-nums">
+                  {getUserLuvCount(quickViewUser.id)} hearts
+                </span>
+              </div>
 
-                      <span
-                        title={`${luvCount} Luvs received`}
-                        className="pointer-events-none absolute right-1 top-1 rounded bg-rose-600/90 px-1 py-0.5 text-[9px] font-bold text-white tabular-nums"
-                      >
-                        💖 {luvCount}
-                      </span>
-                    </div>
-
-                    {/* Flag + Name */}
-                    <div className="mb-0.5 flex items-center justify-center gap-1 min-w-0">
-                      <span aria-hidden="true" title={country.name} className="text-[11px] leading-none shrink-0">
-                        {country.flag}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => onViewProfile(user.id)}
-                        className="truncate text-[12px] font-bold text-[#0066cc] hover:underline cursor-pointer"
-                      >
-                        {user.name}
-                      </button>
-                    </div>
-
-                    <p className="mb-0.5 truncate text-[11px] text-[#777777]">
-                      {user.age} • {user.city}, {country.code}
-                    </p>
-
-                    <div className="mb-1.5 flex items-center justify-center gap-1">
-                      <CashDisplay
-                        value={user.petValue}
-                        className="text-[12px] font-bold text-[#2a8a00]"
-                      />
-                      <TierBadge value={user.petValue} compact />
-                    </div>
-
-                    {/* Primary Tagged Buy + Wish List Row */}
-                    <div className="flex gap-1">
-                      <button
-                        type="button"
-                        onClick={() => (isMyPet ? onBuyAgainPet(user.id) : onBuyPet(user.id))}
-                        className={`flex-1 rounded-[2px] border py-1 text-[11px] font-bold cursor-pointer ${
-                          isMyPet
-                            ? 'border-[#d9a300] bg-gradient-to-b from-[#ffda44] to-[#f2b705] text-[#222222] hover:from-[#f2b705] hover:to-[#e0a800]'
-                            : 'border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] text-white hover:from-[#e67300] hover:to-[#cc6600]'
-                        }`}
-                      >
-                        {isMyPet ? 'Buy Again' : 'Buy'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onToggleWishList(user.id)}
-                        title={isWished ? 'Remove from Wish List' : 'Add to Wish List'}
-                        className={`rounded-[2px] border px-2 py-1 text-[11px] font-bold cursor-pointer ${
-                          isWished
-                            ? 'border-amber-300 bg-amber-50 text-amber-700'
-                            : 'border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] text-[#333333] hover:bg-[#e0e0e0]'
-                        }`}
-                      >
-                        {isWished ? '★' : '+⭐'}
-                      </button>
-                    </div>
-
-                    {/* Secondary Quick Social Row */}
-                    <div className="mt-1 grid grid-cols-2 gap-1">
-                      <button
-                        type="button"
-                        onClick={() => onOpenChat(user.id)}
-                        className="inline-flex items-center justify-center gap-0.5 rounded-[2px] border border-[#d4d4d4] bg-white py-0.5 text-[10px] font-semibold text-[#0066cc] hover:bg-blue-50 cursor-pointer"
-                      >
-                        <MessageCircle className="h-2.5 w-2.5" />
-                        Msg
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onOpenSendLuv(user.id)}
-                        className="inline-flex items-center justify-center gap-0.5 rounded-[2px] border border-[#f5c6df] bg-[#fdf2f8] py-0.5 text-[10px] font-semibold text-[#d62d66] hover:bg-rose-100 cursor-pointer"
-                      >
-                        💖 Luv
-                      </button>
-                    </div>
-                  </article>
+              {(() => {
+                const status = getFriendshipStatus(
+                  friendRequests,
+                  activeUser.id,
+                  quickViewUser.id
                 );
-              })}
-            </div>
-          )}
+                const isMyPet = quickViewUser.ownerId === activeUser.id;
+                const isWished = wishListIds.includes(quickViewUser.id);
+                return (
+                  <div className="space-y-2">
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const id = quickViewUser.id;
+                          setQuickViewUserId(null);
+                          onOpenChat(id);
+                        }}
+                        className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl bg-[#e11d48] px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-[#be123c] cursor-pointer"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        Send Message
+                      </button>
 
-          {/* Pagination Bar */}
-          <div className="mt-3 flex items-center justify-between border-t border-[#eeeeee] pt-2.5">
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-              disabled={safePage <= 1}
-              className={`inline-flex items-center gap-0.5 rounded-[2px] border px-2.5 py-1 text-[11px] font-bold ${
-                safePage <= 1
-                  ? 'border-[#dcdcdc] bg-[#f2f2f2] text-[#aaaaaa] cursor-not-allowed'
-                  : 'border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] text-[#333333] hover:bg-[#e0e0e0] cursor-pointer'
-              }`}
-            >
-              <ChevronLeft className="h-3 w-3" />
-              Previous
-            </button>
-            <span className="text-[11px] text-[#555555] tabular-nums">
-              Page <strong>{safePage}</strong> of <strong>{totalPages}</strong>
-            </span>
-            <button
-              type="button"
-              onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              disabled={safePage >= totalPages}
-              className={`inline-flex items-center gap-0.5 rounded-[2px] border px-2.5 py-1 text-[11px] font-bold ${
-                safePage >= totalPages
-                  ? 'border-[#dcdcdc] bg-[#f2f2f2] text-[#aaaaaa] cursor-not-allowed'
-                  : 'border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] text-[#333333] hover:bg-[#e0e0e0] cursor-pointer'
-              }`}
-            >
-              Next
-              <ChevronRight className="h-3 w-3" />
-            </button>
+                      {status === 'friends' ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2 text-sm font-semibold text-emerald-700"
+                        >
+                          <UserCheck className="h-4 w-4" />
+                          Friends
+                        </button>
+                      ) : status === 'pending_outgoing' ? (
+                        <button
+                          type="button"
+                          disabled
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-4 py-2 text-sm font-semibold text-slate-500"
+                        >
+                          Request Sent
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => onSendFriendRequest(quickViewUser.id)}
+                          className="inline-flex min-h-[42px] items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-semibold text-slate-800 transition-colors hover:bg-[#fff1f2] hover:border-rose-200 hover:text-[#e11d48] cursor-pointer"
+                        >
+                          <UserPlus className="h-4 w-4" />
+                          Add Friend
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          isMyPet
+                            ? onBuyAgainPet(quickViewUser.id)
+                            : onBuyPet(quickViewUser.id)
+                        }
+                        className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-[#fff1f2] hover:text-[#e11d48] cursor-pointer"
+                      >
+                        <PawPrint className="h-3.5 w-3.5" />
+                        {isMyPet ? 'Buy Again' : 'Buy Pet'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onToggleWishList(quickViewUser.id)}
+                        className={`inline-flex min-h-[38px] items-center justify-center rounded-lg border px-2.5 text-xs font-semibold cursor-pointer ${
+                          isWished
+                            ? 'border-rose-200 bg-[#fff1f2] text-[#e11d48]'
+                            : 'border-slate-200 bg-white text-slate-700 hover:bg-[#fff1f2]'
+                        }`}
+                      >
+                        {isWished ? 'Wishlisted' : 'Wish List'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const id = quickViewUser.id;
+                          setQuickViewUserId(null);
+                          onOpenSendLuv(id);
+                        }}
+                        className="inline-flex min-h-[38px] items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 text-xs font-semibold text-slate-700 hover:bg-[#fff1f2] hover:text-[#e11d48] cursor-pointer"
+                      >
+                        <Gift className="h-3.5 w-3.5" />
+                        Send Gift
+                      </button>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const id = quickViewUser.id;
+                        setQuickViewUserId(null);
+                        onViewProfile(id);
+                      }}
+                      className="w-full pt-1 text-center text-xs font-semibold text-[#e11d48] hover:underline cursor-pointer"
+                    >
+                      Open Full Profile &amp; Wall
+                    </button>
+                  </div>
+                );
+              })()}
+            </div>
           </div>
         </div>
-      </main>
+      )}
     </section>
   );
 }

@@ -206,18 +206,25 @@ export function PublicLandingPage({
   return (
     <div
       id="top"
-      className="min-h-screen flex flex-col bg-gradient-to-b from-[#e9e9e9] via-[#f5f5f5] to-[#f5f5f5] text-[12px] text-[#333333]"
+      className="min-h-screen flex flex-col bg-[#f5f6f8] text-slate-900"
     >
-      {/* 1. TOP DARK HEADER WITH INLINE LOGIN FORM (Classic Tagged) */}
-      <header className="border-b border-black bg-gradient-to-b from-[#333333] to-[#1a1a1a] py-2.5 text-white">
-        <div className="mx-auto flex max-w-[980px] flex-wrap items-center justify-between gap-3 px-3">
-          <div className="flex items-baseline gap-2">
-            <span className="text-[26px] font-bold leading-none tracking-tight text-[#ff4d88]">
-              LuvHearts
+      {/* 1. CLEAN PERSISTENT HEADER WITH INLINE LOGIN */}
+      <header className="border-b border-slate-200 bg-white">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-3 sm:px-6">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-[#e11d48] text-white shadow-xs">
+              <svg viewBox="0 0 24 24" className="h-4.5 w-4.5 fill-current" aria-hidden="true">
+                <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+              </svg>
             </span>
-            <span className="hidden sm:inline text-[12px] font-normal text-[#bbbbbb]">
-              The Social Network for Meeting New People
-            </span>
+            <div className="leading-none">
+              <span className="font-display text-xl font-extrabold tracking-tight text-slate-900">
+                Luv<span className="text-[#e11d48]">-hearts</span>
+              </span>
+              <span className="hidden sm:block text-[11px] font-medium text-slate-500 mt-0.5">
+                Meet, match, and play together
+              </span>
+            </div>
           </div>
 
           <form
@@ -227,7 +234,7 @@ export function PublicLandingPage({
             <div>
               <label
                 htmlFor="login-email"
-                className="mb-0.5 block text-[11px] text-[#cccccc]"
+                className="mb-1 block text-[11px] font-semibold text-slate-600"
               >
                 Email or Username
               </label>
@@ -237,13 +244,13 @@ export function PublicLandingPage({
                 value={loginEmail}
                 onChange={(e) => setLoginEmail(e.target.value)}
                 placeholder="e.g. Chloe Bennett"
-                className="h-[25px] w-[145px] rounded-[2px] border border-[#111111] bg-white px-1.5 text-[12px] text-[#222222] focus:outline-none focus:ring-1 focus:ring-[#ff4d88]"
+                className="h-9 w-[160px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
               />
             </div>
             <div>
               <label
                 htmlFor="login-pass"
-                className="mb-0.5 block text-[11px] text-[#cccccc]"
+                className="mb-1 block text-[11px] font-semibold text-slate-600"
               >
                 Password
               </label>
@@ -253,12 +260,12 @@ export function PublicLandingPage({
                 value={loginPassword}
                 onChange={(e) => setLoginPassword(e.target.value)}
                 placeholder="••••••"
-                className="h-[25px] w-[125px] rounded-[2px] border border-[#111111] bg-white px-1.5 text-[12px] text-[#222222] focus:outline-none focus:ring-1 focus:ring-[#ff4d88]"
+                className="h-9 w-[135px] rounded-lg border border-slate-200 bg-slate-50 px-2.5 text-xs text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
               />
             </div>
             <button
               type="submit"
-              className="h-[25px] rounded-[2px] border border-[#222222] bg-gradient-to-b from-[#666666] to-[#444444] px-3 text-[12px] font-bold text-white hover:from-[#555555] hover:to-[#3a3a3a] cursor-pointer"
+              className="h-9 rounded-lg bg-[#e11d48] px-4 text-xs font-semibold text-white transition-colors hover:bg-[#be123c] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e11d48]/40"
             >
               Sign In
             </button>
@@ -267,18 +274,21 @@ export function PublicLandingPage({
       </header>
 
       {/* 2. SPLIT-SCREEN MAIN CONTAINER */}
-      <main className="mx-auto my-5 grid w-full max-w-[980px] flex-1 grid-cols-1 items-start gap-5 px-3 md:grid-cols-[1fr_340px]">
-        {/* LEFT COLUMN: PHOTO COLLAGE & GAME SHOWCASE */}
-        <section className="rounded-[3px] border border-[#d4d4d4] bg-white p-4">
-          <h1 className="mb-1.5 text-[20px] font-bold leading-snug text-[#222222]">
-            Meet New People, Play Hearts &amp; Climb the Top 10,000!
+      <main className="mx-auto my-8 grid w-full max-w-6xl flex-1 grid-cols-1 items-start gap-6 px-4 sm:px-6 lg:grid-cols-[1fr_380px]">
+        {/* LEFT COLUMN: PHOTO SHOWCASE & FEATURES */}
+        <section className="rounded-2xl border border-slate-200 bg-white p-6 shadow-2xs">
+          <p className="mb-2 inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-[#e11d48]">
+            Original Social Discovery
+          </p>
+          <h1 className="font-display text-3xl font-extrabold leading-tight tracking-tight text-slate-900 sm:text-4xl">
+            Discover people nearby, match fast &amp; climb the charts.
           </h1>
-          <p className="mb-3.5 text-[13px] text-[#666666]">
-            Join players buying Hearts, voting on Meet Me, sending Daily Luv, and competing for #1 in their country.
+          <p className="mt-3 max-w-2xl text-sm leading-relaxed text-slate-600">
+            Browse real-looking profiles, vote in Discover, chat with live reactions, send custom virtual gifts, and play the Luv-hearts Pets game in one crisp dashboard.
           </p>
 
-          {/* 6x2 Square Member & Value Collage */}
-          <div className="mb-3.5 grid grid-cols-3 gap-1.5 sm:grid-cols-6">
+          {/* 6x2 Member Collage */}
+          <div className="mt-6 grid grid-cols-3 gap-2.5 sm:grid-cols-6">
             {wallTiles.map(({ key, user }) => {
               const country = getCountryMeta(user.countryCode);
               return (
@@ -287,7 +297,7 @@ export function PublicLandingPage({
                   type="button"
                   onClick={() => setPromptMember(user)}
                   title={`${user.name} (${country.name}) — Click to join`}
-                  className="group relative aspect-square overflow-hidden border border-[#cccccc] bg-[#eeeeee] cursor-pointer"
+                  className="group relative aspect-square overflow-hidden rounded-xl border border-slate-200 bg-slate-100 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e11d48]"
                 >
                   <Avatar
                     src={user.avatar}
@@ -295,7 +305,7 @@ export function PublicLandingPage({
                     className="h-full w-full rounded-none"
                     imgClassName="object-cover object-top transition-transform duration-200 group-hover:scale-105"
                   />
-                  <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-black/75 px-0.5 py-0.5 text-center text-[10px] font-bold text-[#8ce000] tabular-nums">
+                  <span className="pointer-events-none absolute inset-x-0 bottom-0 truncate bg-gradient-to-t from-slate-950/80 via-slate-950/45 to-transparent px-1.5 pb-1 pt-3 text-left text-[10px] font-semibold text-white tabular-nums">
                     {country.flag} {formatShortCash(user.petValue)}
                   </span>
                 </button>
@@ -303,68 +313,68 @@ export function PublicLandingPage({
             })}
           </div>
 
-          {/* 3 Classic Tagged Pillars */}
-          <div className="grid grid-cols-1 gap-3 border-t border-[#eeeeee] pt-3 sm:grid-cols-3">
+          {/* 3 Feature Columns */}
+          <div className="mt-6 grid grid-cols-1 gap-4 border-t border-slate-100 pt-5 sm:grid-cols-3">
             <div>
-              <strong className="mb-1 block text-[12px] text-[#d62d66]">
-                ❤️ Play Luv Hearts
-              </strong>
-              <p className="text-[11px] leading-relaxed text-[#666666]">
-                Start with $100,000 free cash, buy your favorite members, and grow your value.
+              <h2 className="font-display text-sm font-bold text-slate-900">
+                Discover &amp; Match
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Use Yes, Maybe, or No with keyboard shortcuts and trigger instant mutual match alerts.
               </p>
             </div>
             <div>
-              <strong className="mb-1 block text-[12px] text-[#d62d66]">
-                🏆 Top 10,000 Rankings
-              </strong>
-              <p className="text-[11px] leading-relaxed text-[#666666]">
-                Compete on live country and global leaderboards with country flag badges.
+              <h2 className="font-display text-sm font-bold text-slate-900">
+                Real-Time Messages
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Split-pane inbox with unread badges, emoji reactions, and custom SVG virtual gifts.
               </p>
             </div>
             <div>
-              <strong className="mb-1 block text-[12px] text-[#d62d66]">
-                💬 Meet Me &amp; Browse
-              </strong>
-              <p className="text-[11px] leading-relaxed text-[#666666]">
-                Vote Yes or No on Meet Me, send Luv Gifts, and message new friends worldwide.
+              <h2 className="font-display text-sm font-bold text-slate-900">
+                Pets Game &amp; Rankings
+              </h2>
+              <p className="mt-1 text-xs leading-relaxed text-slate-600">
+                Start with $100,000 bonus cash, trade favorites, and climb global country boards.
               </p>
             </div>
           </div>
 
           {/* Instant Demo Action Strip */}
-          <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2 rounded-[2px] border border-[#e6e6e6] bg-[#f9f9f9] px-3 py-2">
-            <span className="text-[11px] text-[#555555]">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-rose-200/80 bg-[#fff1f2] px-4 py-3">
+            <span className="text-xs font-medium text-slate-700">
               Want to explore right away without registering?
             </span>
             <button
               type="button"
               onClick={onEnterDemo}
-              className="rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-3 py-1 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
+              className="rounded-lg bg-white border border-rose-200 px-3.5 py-2 text-xs font-semibold text-[#be123c] shadow-2xs transition-colors hover:bg-[#e11d48] hover:text-white hover:border-[#e11d48] cursor-pointer"
             >
-              Try Instant Demo Account »
+              Try Instant Demo Account
             </button>
           </div>
         </section>
 
-        {/* RIGHT COLUMN: CLASSIC TAGGED REGISTRATION CARD */}
+        {/* RIGHT COLUMN: REGISTRATION CARD */}
         <aside
           id="join-signup-card"
-          className="rounded-[3px] border border-[#c8c8c8] bg-white shadow-[0_1px_3px_rgba(0,0,0,0.08)]"
+          className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm"
         >
-          <div className="border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-3.5 py-2.5">
-            <h2 className="text-[16px] font-bold leading-tight text-[#222222]">
-              Join Luv Hearts Free
+          <div className="border-b border-slate-100 bg-white px-5 py-4">
+            <h2 className="font-display text-lg font-extrabold leading-tight text-slate-900">
+              Join Luv-hearts Free
             </h2>
-            <span className="text-[11px] font-bold text-[#2a8a00]">
-              🎁 Includes $100,000 Starting Cash Bonus!
-            </span>
+            <p className="mt-1 text-xs font-semibold text-emerald-700">
+              Includes $100,000 Starting Cash Bonus
+            </p>
           </div>
 
-          <form onSubmit={handleSignupSubmit} className="space-y-2.5 p-3.5">
+          <form onSubmit={handleSignupSubmit} className="space-y-3.5 p-5">
             {formError && (
               <div
                 role="alert"
-                className="rounded-[2px] border border-[#f5c6cb] bg-[#f8d7da] px-2.5 py-1.5 text-[11px] font-bold text-[#721c24]"
+                className="rounded-lg border border-rose-200 bg-[#fff1f2] px-3 py-2 text-xs font-semibold text-[#be123c]"
               >
                 {formError}
               </div>
@@ -373,7 +383,7 @@ export function PublicLandingPage({
             <div>
               <label
                 htmlFor="reg-username"
-                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+                className="mb-1 block text-xs font-semibold text-slate-700"
               >
                 Username
               </label>
@@ -384,7 +394,7 @@ export function PublicLandingPage({
                 value={username}
                 onChange={(e) => setUsername(e.target.value)}
                 placeholder="Choose a display name"
-                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
                 required
               />
             </div>
@@ -392,7 +402,7 @@ export function PublicLandingPage({
             <div>
               <label
                 htmlFor="reg-email"
-                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+                className="mb-1 block text-xs font-semibold text-slate-700"
               >
                 Email Address
               </label>
@@ -402,7 +412,7 @@ export function PublicLandingPage({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="you@example.com"
-                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
                 required
               />
             </div>
@@ -410,7 +420,7 @@ export function PublicLandingPage({
             <div>
               <label
                 htmlFor="reg-password"
-                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+                className="mb-1 block text-xs font-semibold text-slate-700"
               >
                 Password
               </label>
@@ -420,7 +430,7 @@ export function PublicLandingPage({
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Create a password"
-                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
                 required
               />
             </div>
@@ -428,7 +438,7 @@ export function PublicLandingPage({
             <div>
               <label
                 htmlFor="reg-gender"
-                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+                className="mb-1 block text-xs font-semibold text-slate-700"
               >
                 Gender
               </label>
@@ -436,7 +446,7 @@ export function PublicLandingPage({
                 id="reg-gender"
                 value={gender}
                 onChange={(e) => setGender(e.target.value as Gender)}
-                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
               >
                 <option value="Woman">Female</option>
                 <option value="Man">Male</option>
@@ -445,15 +455,15 @@ export function PublicLandingPage({
             </div>
 
             <div>
-              <label className="mb-0.5 block text-[11px] font-bold text-[#444444]">
+              <label className="mb-1 block text-xs font-semibold text-slate-700">
                 Birthday (Must be 18+)
               </label>
-              <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-1.5">
+              <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2">
                 <select
                   aria-label="Birth day"
                   value={birthDay}
                   onChange={(e) => setBirthDay(Number(e.target.value))}
-                  className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1.5 text-[12px] text-[#333333]"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none"
                 >
                   {DAYS.map((d) => (
                     <option key={d} value={d}>
@@ -465,7 +475,7 @@ export function PublicLandingPage({
                   aria-label="Birth month"
                   value={birthMonth}
                   onChange={(e) => setBirthMonth(Number(e.target.value))}
-                  className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1.5 text-[12px] text-[#333333]"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none"
                 >
                   {MONTHS.map((m, idx) => (
                     <option key={m} value={idx + 1}>
@@ -477,7 +487,7 @@ export function PublicLandingPage({
                   aria-label="Birth year"
                   value={birthYear}
                   onChange={(e) => setBirthYear(Number(e.target.value))}
-                  className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-1.5 py-1.5 text-[12px] text-[#333333]"
+                  className="w-full rounded-lg border border-slate-200 bg-slate-50 px-2 py-2 text-xs text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none"
                 >
                   {YEARS.map((y) => (
                     <option key={y} value={y}>
@@ -491,7 +501,7 @@ export function PublicLandingPage({
             <div>
               <label
                 htmlFor="reg-country"
-                className="mb-0.5 block text-[11px] font-bold text-[#444444]"
+                className="mb-1 block text-xs font-semibold text-slate-700"
               >
                 Country (Sets Your Leaderboard Flag)
               </label>
@@ -499,7 +509,7 @@ export function PublicLandingPage({
                 id="reg-country"
                 value={countryCode}
                 onChange={(e) => setCountryCode(e.target.value)}
-                className="w-full rounded-[2px] border border-[#bbbbbb] bg-white px-2 py-1.5 text-[12px] text-[#333333] focus:border-[#ff4d88] focus:outline-none"
+                className="w-full rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 text-sm text-slate-900 focus:border-[#e11d48] focus:bg-white focus:outline-none focus:ring-2 focus:ring-[#e11d48]/15"
               >
                 {COUNTRY_OPTIONS.map((c) => (
                   <option key={c.code} value={c.code}>
@@ -509,12 +519,12 @@ export function PublicLandingPage({
               </select>
             </div>
 
-            <p className="text-[10px] leading-snug text-[#777777]">
-              By clicking <strong>Join Now</strong>, you confirm you are 18 or older and agree to the Luv Hearts{' '}
+            <p className="text-[11px] leading-snug text-slate-500">
+              By clicking <strong>Join Now</strong>, you confirm you are 18 or older and agree to the Luv-hearts{' '}
               <button
                 type="button"
                 onClick={() => setInfoModal('terms')}
-                className="text-[#0066cc] hover:underline cursor-pointer"
+                className="font-semibold text-[#e11d48] hover:underline cursor-pointer"
               >
                 Terms of Service
               </button>{' '}
@@ -522,7 +532,7 @@ export function PublicLandingPage({
               <button
                 type="button"
                 onClick={() => setInfoModal('privacy')}
-                className="text-[#0066cc] hover:underline cursor-pointer"
+                className="font-semibold text-[#e11d48] hover:underline cursor-pointer"
               >
                 Privacy Policy
               </button>
@@ -531,54 +541,50 @@ export function PublicLandingPage({
 
             <button
               type="submit"
-              className="w-full rounded-[3px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] py-2 text-[14px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
+              className="w-full rounded-lg bg-[#e11d48] py-2.5 text-sm font-bold text-white shadow-xs transition-colors hover:bg-[#be123c] cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#e11d48]/40"
             >
-              Join Now &raquo;
+              Join Now
             </button>
           </form>
         </aside>
       </main>
 
       {/* 3. FOOTER */}
-      <footer className="mx-auto mb-5 flex w-full max-w-[980px] flex-wrap items-center justify-between gap-2 border-t border-[#d4d4d4] px-3 pt-2.5 text-[11px] text-[#777777]">
-        <div>&copy; 2026 Luv Hearts. All rights reserved.</div>
-        <div className="flex flex-wrap items-center gap-2">
+      <footer className="mx-auto mb-6 flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 border-t border-slate-200 px-4 pt-4 text-xs text-slate-500 sm:px-6">
+        <div>&copy; 2026 Luv-hearts. All rights reserved.</div>
+        <div className="flex flex-wrap items-center gap-3">
           <button
             type="button"
             onClick={() => setInfoModal('about')}
-            className="text-[#0066cc] hover:underline cursor-pointer"
+            className="hover:text-[#e11d48] hover:underline cursor-pointer"
           >
             About
           </button>
-          <span>•</span>
           <button
             type="button"
             onClick={() => setInfoModal('terms')}
-            className="text-[#0066cc] hover:underline cursor-pointer"
+            className="hover:text-[#e11d48] hover:underline cursor-pointer"
           >
             Terms
           </button>
-          <span>•</span>
           <button
             type="button"
             onClick={() => setInfoModal('privacy')}
-            className="text-[#0066cc] hover:underline cursor-pointer"
+            className="hover:text-[#e11d48] hover:underline cursor-pointer"
           >
             Privacy
           </button>
-          <span>•</span>
           <button
             type="button"
             onClick={() => setInfoModal('safety')}
-            className="text-[#0066cc] hover:underline cursor-pointer"
+            className="hover:text-[#e11d48] hover:underline cursor-pointer"
           >
             Safety Tips
           </button>
-          <span>•</span>
           <button
             type="button"
             onClick={() => setInfoModal('help')}
-            className="text-[#0066cc] hover:underline cursor-pointer"
+            className="hover:text-[#e11d48] hover:underline cursor-pointer"
           >
             Help
           </button>
@@ -588,54 +594,54 @@ export function PublicLandingPage({
       {/* Prompt Modal when clicking a Collage Tile */}
       {promptMember && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           onClick={() => setPromptMember(null)}
         >
           <div
-            className="w-full max-w-xs overflow-hidden rounded-[3px] border border-[#cccccc] bg-white shadow-xl"
+            className="w-full max-w-xs overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-3 py-2">
-              <strong className="text-[12px] text-[#222222]">
+            <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
+              <strong className="font-display text-sm font-bold text-slate-900">
                 Meet {promptMember.name}
               </strong>
               <button
                 type="button"
                 onClick={() => setPromptMember(null)}
                 aria-label="Close prompt"
-                className="text-[#666666] hover:text-[#111111] cursor-pointer"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="space-y-2.5 p-4 text-center">
+            <div className="space-y-3 p-5 text-center">
               <Avatar
                 src={promptMember.avatar}
                 name={promptMember.name}
-                className="mx-auto h-24 w-24 rounded-none border border-[#cccccc]"
+                className="mx-auto h-24 w-24 rounded-2xl border border-slate-200"
                 online={isUserVisiblyOnline(promptMember)}
                 showGifBadge
               />
               <div>
-                <p className="font-bold text-[14px] text-[#222222]">
+                <p className="font-display text-base font-bold text-slate-900">
                   {promptMember.name}, {promptMember.age}
                 </p>
-                <p className="text-[11px] text-[#666666]">
+                <p className="text-xs text-slate-500">
                   {getCountryMeta(promptMember.countryCode).flag}{' '}
-                  {promptMember.city} • 💖 {getUserLuvCount(promptMember.id)} Luvs
+                  {promptMember.city} · {getUserLuvCount(promptMember.id)} Luvs
                 </p>
-                <p className="mt-0.5 text-[12px] font-bold text-[#2a8a00]">
+                <p className="mt-1 text-xs font-bold text-emerald-700 tabular-nums">
                   Heart Value: <CashDisplay value={promptMember.petValue} />
                 </p>
               </div>
               <button
                 type="button"
                 onClick={focusSignupCard}
-                className="w-full rounded-[3px] border border-[#cc6600] bg-gradient-to-b from-[#ff9900] to-[#e67300] py-2 text-[12px] font-bold text-white hover:from-[#e67300] hover:to-[#cc6600] cursor-pointer"
+                className="w-full rounded-lg bg-[#e11d48] py-2.5 text-xs font-bold text-white transition-colors hover:bg-[#be123c] cursor-pointer"
               >
-                Join Free &amp; Get $100,000 Cash »
+                Join Free &amp; Get $100,000 Cash
               </button>
               <button
                 type="button"
@@ -643,7 +649,7 @@ export function PublicLandingPage({
                   setPromptMember(null);
                   onEnterDemo();
                 }}
-                className="w-full rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] py-1.5 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
+                className="w-full rounded-lg border border-slate-200 bg-white py-2 text-xs font-semibold text-slate-700 hover:bg-[#fff1f2] hover:text-[#be123c] cursor-pointer"
               >
                 Sign In with Demo Account
               </button>
@@ -655,30 +661,30 @@ export function PublicLandingPage({
       {/* Footer Info Modal */}
       {infoModal && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-[2px]"
           role="dialog"
           aria-modal="true"
           onClick={() => setInfoModal(null)}
         >
           <div
-            className="w-full max-w-md overflow-hidden rounded-[3px] border border-[#cccccc] bg-white shadow-xl"
+            className="w-full max-w-md overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xl"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between border-b border-[#d4d4d4] bg-gradient-to-b from-[#f9f9f9] to-[#ececec] px-3 py-2">
-              <strong className="inline-flex items-center gap-1.5 text-[13px] text-[#222222]">
-                <ShieldCheck className="h-4 w-4 text-[#d62d66]" />
+            <div className="flex items-center justify-between border-b border-slate-100 px-5 py-3.5">
+              <strong className="inline-flex items-center gap-2 font-display text-sm font-bold text-slate-900">
+                <ShieldCheck className="h-4 w-4 text-[#e11d48]" />
                 {INFO_CONTENT[infoModal].title}
               </strong>
               <button
                 type="button"
                 onClick={() => setInfoModal(null)}
                 aria-label="Close info modal"
-                className="text-[#666666] hover:text-[#111111] cursor-pointer"
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700 cursor-pointer"
               >
                 <X className="h-4 w-4" />
               </button>
             </div>
-            <div className="space-y-2 p-4 text-[12px] leading-relaxed text-[#444444]">
+            <div className="space-y-3 p-5 text-sm leading-relaxed text-slate-600">
               {INFO_CONTENT[infoModal].body.map((para, i) => (
                 <p key={i}>{para}</p>
               ))}
@@ -686,7 +692,7 @@ export function PublicLandingPage({
                 <button
                   type="button"
                   onClick={() => setInfoModal(null)}
-                  className="rounded-[2px] border border-[#bbbbbb] bg-gradient-to-b from-white to-[#e6e6e6] px-4 py-1 text-[11px] font-bold text-[#333333] hover:bg-[#e0e0e0] cursor-pointer"
+                  className="rounded-lg border border-slate-200 bg-white px-4 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#fff1f2] hover:text-[#be123c] cursor-pointer"
                 >
                   Close
                 </button>
